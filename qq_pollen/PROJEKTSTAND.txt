@@ -1,0 +1,186 @@
+POLLENFLUG-VORHERSAGE SCHWEIZ - PROJEKTSTAND
+Stand: 25.09.2026
+=============================================================================
+
+1. PROJEKTSTRUKTUR
+-----------------------------------------------------------------------------
+Machine Learning 2/
+  .venv/                         Python-Umgebung mit allen Paketen
+  Metadata/                      Metadaten-CSVs (Kopie, wird nicht benoetigt)
+  qq_pollen/
+    notebooks/
+      01_daten_laden.ipynb       Rohdaten laden und zusammenfuehren
+      02_eda.ipynb               Explorative Datenanalyse
+    data/
+      raw/pollen/                30 CSVs Pollen (15 Stationen x historical/recent)
+      raw/wetter/                30 CSVs Wetter (15 Stationen x historical/recent)
+      raw/meta/                  Metadaten (Stationen, Parameter)
+      processed/
+        pollen_wetter_daily.csv  Zusammengefuehrter Datensatz (Ergebnis NB 01)
+        birke_bluehbeginn.csv    Bluehbeginn Birke pro Station/Jahr (Ergebnis NB 02)
+    src/                         (leer, fuer spaeteren wiederverwendbaren Code)
+
+Arbeitsumgebung starten: PyCharm oeffnen, im Terminal muss "(.venv)" stehen.
+Falls nicht:  .\.venv\Scripts\Activate.ps1
+Pakete nachinstallieren immer mit:  python -m pip install <paket>
+
+
+2. DATENQUELLE
+-----------------------------------------------------------------------------
+MeteoSchweiz Open Data (OGD), Lizenz CC BY 4.0 -> Quelle "MeteoSchweiz" angeben.
+  Pollen:  https://data.geo.admin.ch/ch.meteoschweiz.ogd-pollen/
+  Wetter:  https://data.geo.admin.ch/ch.meteoschweiz.ogd-smn/
+  Doku:    https://opendatadocs.meteoswiss.ch/
+
+Jede Pollenstation ist der naechstgelegenen Wetterstation zugeordnet:
+  PBE Bern -> BER Bern/Zollikofen      PLS Lausanne -> PUY Pully
+  PBS Basel -> BAS Basel/Binningen     PLU Lugano -> LUG Lugano
+  PBU Buchs SG -> VAD Vaduz            PLZ Luzern -> LUZ Luzern
+  PCF La Chaux-de-Fonds -> CDF         PMU Muensterlingen -> GUT Guettingen
+  PDS Davos -> DAV Davos               PNE Neuchatel -> NEU Neuchatel
+  PGE Geneve -> GVE Geneve/Cointrin    PPY Payerne -> PAY Payerne
+  PLO Locarno -> OTL Locarno/Monti     PSN Sion -> SIO Sion
+  PZH Zuerich -> SMA Zuerich/Fluntern
+
+
+3. NOTEBOOK 01_daten_laden.ipynb - WAS JEDE ZELLE MACHT
+-----------------------------------------------------------------------------
+Zelle 1 - Imports & Einstellungen
+  Laedt pandas, requests, matplotlib. Legt die Ordner data/raw und
+  data/processed an. Definiert die Basis-URLs und das Dictionary STATIONS
+  (Pollenstation -> Wetterstation).
+
+Zelle 2 - Rohdaten herunterladen
+  Funktion download(): laedt eine Datei nur, wenn sie noch nicht existiert.
+  Schleife ueber alle 15 Stationen: pro Station 4 Dateien
+  (Pollen + Wetter, jeweils "historical" = bis Ende Vorjahr und
+  "recent" = laufendes Jahr). Danach die Metadaten.
+
+Zelle 3 - Einlesen
+  read_ogd(): liest eine CSV (Trennzeichen ";", Kodierung latin-1) und
+  wandelt die Spalte reference_timestamp in ein Datum um.
+  read_all(): liest alle Dateien eines Ordners, haengt sie zusammen und
+  entfernt doppelte Tage (historical und recent ueberlappen).
+
+Zelle 4 - Spalten auswaehlen & umbenennen
+  POLLEN_COLS: Codes -> Namen, z.B. kabetud0 -> birke, khpoacd0 -> graeser.
+  "d0" = Tagesmittel 6-6 UTC, lange Reihe seit ca. 1981.
+  WETTER_COLS: z.B. tre200d0 -> temp_mittel, rre150d0 -> niederschlag.
+  Danach werden die Wetterstation-Kuerzel auf die Pollenstation umgeschrieben,
+  damit beide Tabellen dieselbe Stations-Spalte haben.
+
+Zelle 5 - Zusammenfuehren
+  Merge von Pollen und Wetter ueber station + date (nur Tage, die in beiden
+  vorkommen). Gibt Zeitraum und Anteil fehlender Werte pro Spalte aus.
+
+Zelle 6 - Erster Plot
+  Birkenpollen (Balken) und Temperatur (Linie) fuer Zuerich ab 2023.
+
+Zelle 7 - Speichern
+  Schreibt den Datensatz nach data/processed/pollen_wetter_daily.csv.
+
+
+4. NOTEBOOK 02_eda.ipynb - WAS JEDER ABSCHNITT MACHT
+-----------------------------------------------------------------------------
+0. Laden
+   Liest pollen_wetter_daily.csv, erzeugt Hilfsspalten year, month,
+   doy (Tag im Jahr). Listen POLLEN und WETTER fuer spaetere Schleifen.
+
+1. Datenabdeckung
+   Heatmap: Messtage pro Station und Jahr.
+   Balkendiagramm: Anteil Messtage pro Monat, manuell (bis 2022) vs.
+   automatisch (ab 2023).
+
+2. Pollenkalender
+   Mittlerer Jahresverlauf jeder Pollenart ueber alle Stationen
+   (7-Tage geglaettet, log-Skala) + Tabelle Monatsmittel.
+
+3. Verteilung
+   Anteil Tage mit 0 Pollen, Quantile, Histogramm Birke roh vs. log1p.
+   THRESHOLDS: Grenzen der Belastungsstufen keine/schwach/maessig/stark/
+   sehr stark. to_class() wandelt Konzentrationen in Stufen um.
+   ACHTUNG: Die Grenzen sind Startwerte, noch mit der offiziellen
+   MeteoSchweiz-Skala abgleichen und Quelle zitieren!
+
+4. Wetter <-> Pollen
+   SEASON: Hauptmonate je Pollenart. Spearman-Korrelation zwischen Wetter
+   und log1p(Pollen), nur innerhalb der Saison (Heatmap).
+   4b: Growing Degree Days (gdd) = max(Temperatur - 5 Grad, 0), aufsummiert
+       seit 1. Januar (gdd_cum). Bluehbeginn Birke = erster Tag >= 10 Pollen/m3.
+       Scatter Maerztemperatur vs. Bluehbeginn.
+   4c: Trend des Bluehbeginns ueber die Jahre (lineare Regression).
+
+5. Persistenz
+   Autokorrelation: Korrelation zwischen heute und vor 1..14 Tagen.
+
+6. Stationen im Vergleich
+   Mittelwerte je Station (farbige Tabelle) und Birken-Jahresverlauf
+   fuer 7 Stationen.
+
+7. Methodenwechsel 2023
+   Vergleich der Mittelwerte Maerz-Juni: manuell 2013-2022 vs. automatisch.
+
+8. Zusammenfassung
+   Tabelle Befund -> Entscheidung fuer das Modell. Speichert
+   birke_bluehbeginn.csv.
+
+
+5. WAS WIR BEREITS HABEN (ERGEBNISSE)
+-----------------------------------------------------------------------------
+Datensatz: 146'066 Tage, 15 Stationen, 1969 bis 24.09.2026.
+  Aeltere Reihen ab den 1980ern; Payerne erst ab 2018, Sion ab 2023.
+  Fehlende Werte: Pollen < 0.3 %, Sonne/Strahlung/Windrichtung 2-3 %,
+  Temperatur/Niederschlag/Feuchte/Wind 0 %.
+7 Pollenarten: Hasel, Erle, Esche, Birke, Buche, Eiche, Graeser.
+
+Wichtigste Befunde:
+  - Bis 2022 fast nur Januar-September gemessen, ab 2023 ganzjaehrig.
+  - Sehr schiefe Verteilung: an ~80 % der Tage 0 Birkenpollen,
+    an wenigen Tagen > 1000/m3 (Graeser: 49 % Nulltage).
+  - Waermerer Maerz -> fruehere Birkenbluete (Korrelation -0.55).
+    Mittlerer Bluehbeginn Birke: Tag 89 (ca. 30. Maerz).
+  - Hohe Persistenz: Korrelation heute/gestern bei Birke 0.86,
+    nach 7 Tagen noch 0.59.
+  - Sonne, Strahlung, Waerme -> mehr Pollen; Regen und Feuchte -> weniger.
+    Wind und Windrichtung: praktisch kein Zusammenhang (Tageswert).
+  - Grosse Unterschiede zwischen Stationen: Bern/Zuerich/Lugano hoch,
+    La Chaux-de-Fonds und Davos sehr tief und spaeter.
+
+Entscheidungen fuer das Modell:
+  - Ziel: log1p(Konzentration) ODER Belastungsstufen (Klassifikation).
+  - Metrik: F1 / Recall fuer hohe Stufen, nicht nur Accuracy.
+  - Training nur auf Saisonmonaten.
+  - Features: gdd_cum, Tageswetter + Wetter der Vortage, Lag-Features,
+    Station/Hoehe/Koordinaten, Flag automatisch (Jahr >= 2023).
+  - Baseline zum Schlagen: "morgen = heute" (Persistenz).
+  - Zeitlicher Split, neueste Jahre (automatische Messung) im Testset.
+
+
+6. NAECHSTER SCHRITT: 03_features.ipynb
+-----------------------------------------------------------------------------
+Ziel: Aus pollen_wetter_daily.csv eine trainierbare Tabelle bauen.
+  1. Entscheiden: Regression (log1p) oder Klassifikation (Stufen)?
+     Empfehlung: mit Klassifikation fuer die Birke starten.
+  2. Features bauen:
+       - Zeit: doy als sin/cos, gdd_cum
+       - Wetter: Werte von heute + Vortage (t-1..t-3), 7-Tage-Mittel
+       - Pollen-Lags: t-1, t-2, t-3, 7-Tage-Mittel
+         (Vorsicht Data Leakage bei mehrtaegiger Vorhersage!)
+       - Station: Hoehe, Koordinaten aus ogd-pollen_meta_stations.csv
+       - Flag automatisch
+  3. Zielvariable: Pollenwert von morgen (bzw. in 1..5 Tagen).
+  4. Zeitlicher Split, z.B.:
+       Train  bis 2020
+       Valid  2021-2022
+       Test   2023-2026
+  5. Speichern als data/processed/features.csv
+
+Danach: 04_modell.ipynb
+  Baseline (Persistenz) -> Random Forest -> XGBoost vergleichen,
+  Feature Importance, Auswertung pro Station und Pollenart.
+
+Noch offen:
+  - Offizielle Belastungsstufen von MeteoSchweiz recherchieren und
+    THRESHOLDS in 02_eda anpassen.
+  - Fuer Live-Vorhersagen spaeter: Wetterprognose ueber
+    https://open-meteo.com/en/docs/meteoswiss-api

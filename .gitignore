@@ -1,0 +1,19 @@
+# Python-Umgebung (jede Person erstellt ihre eigene)
+.venv/
+venv/
+__pycache__/
+*.pyc
+
+# Jupyter
+.ipynb_checkpoints/
+
+# PyCharm-Einstellungen (persoenlich)
+.idea/
+
+# Daten: werden vom Notebook 01 neu heruntergeladen
+qq_pollen/data/
+Metadata/
+
+# System
+.DS_Store
+Thumbs.db
