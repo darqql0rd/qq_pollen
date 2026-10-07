@@ -1,5 +1,5 @@
 POLLENFLUG-VORHERSAGE SCHWEIZ - PROJEKTSTAND
-Stand: 25.09.2026
+Stand: 07.10.2026
 =============================================================================
 
 1. PROJEKTSTRUKTUR
@@ -11,6 +11,7 @@ Machine Learning 2/
     notebooks/
       01_daten_laden.ipynb       Rohdaten laden und zusammenfuehren
       02_eda.ipynb               Explorative Datenanalyse
+      03_features.ipynb          Features bauen, Ziel festlegen, Split
     data/
       raw/pollen/                30 CSVs Pollen (15 Stationen x historical/recent)
       raw/wetter/                30 CSVs Wetter (15 Stationen x historical/recent)
@@ -18,6 +19,7 @@ Machine Learning 2/
       processed/
         pollen_wetter_daily.csv  Zusammengefuehrter Datensatz (Ergebnis NB 01)
         birke_bluehbeginn.csv    Bluehbeginn Birke pro Station/Jahr (Ergebnis NB 02)
+        features.csv             Trainierbare Tabelle Birke (Ergebnis NB 03)
     src/                         (leer, fuer spaeteren wiederverwendbaren Code)
 
 Arbeitsumgebung starten: PyCharm oeffnen, im Terminal muss "(.venv)" stehen.
@@ -69,6 +71,13 @@ Zelle 4 - Spalten auswaehlen & umbenennen
   Danach werden die Wetterstation-Kuerzel auf die Pollenstation umgeschrieben,
   damit beide Tabellen dieselbe Stations-Spalte haben.
 
+Zelle 4b - Waermesumme (neu am 07.10.2026)
+  gdd = max(Temperatur - 5 Grad, 0), gdd_cum = Summe seit 1. Januar.
+  Wird auf der VOLLEN Wetterreihe berechnet, also vor dem Merge. Nach dem
+  Merge gibt es nur noch Tage mit Pollenmessung; die Waerme der Tage davor
+  wuerde sonst fehlen (27 % der Station-Jahre bis 2022 beginnen erst nach
+  dem 1. Februar).
+
 Zelle 5 - Zusammenfuehren
   Merge von Pollen und Wetter ueber station + date (nur Tage, die in beiden
   vorkommen). Gibt Zeitraum und Anteil fehlender Werte pro Spalte aus.
@@ -77,7 +86,8 @@ Zelle 6 - Erster Plot
   Birkenpollen (Balken) und Temperatur (Linie) fuer Zuerich ab 2023.
 
 Zelle 7 - Speichern
-  Schreibt den Datensatz nach data/processed/pollen_wetter_daily.csv.
+  Schreibt den Datensatz nach data/processed/pollen_wetter_daily.csv
+  (20 Spalten, neu mit gdd und gdd_cum).
 
 
 4. NOTEBOOK 02_eda.ipynb - WAS JEDER ABSCHNITT MACHT
@@ -99,15 +109,19 @@ Zelle 7 - Speichern
    Anteil Tage mit 0 Pollen, Quantile, Histogramm Birke roh vs. log1p.
    THRESHOLDS: Grenzen der Belastungsstufen keine/schwach/maessig/stark/
    sehr stark. to_class() wandelt Konzentrationen in Stufen um.
-   ACHTUNG: Die Grenzen sind Startwerte, noch mit der offiziellen
-   MeteoSchweiz-Skala abgleichen und Quelle zitieren!
+   Die Grenzen entsprechen seit 07.10.2026 der offiziellen Skala.
+   Quelle: MeteoSchweiz, "Belastungsklassen allergener Pollenarten",
+   Stand 10.01.2024. Stufen schwach / maessig / stark / sehr stark ab:
+     Hasel, Erle   1 / 11 /  70 / 250      Buche, Eiche  1 / 50 / 130 / 400
+     Esche         1 / 11 / 100 / 350      Graeser       1 / 20 /  50 / 150
+     Birke         1 / 11 /  70 / 300
 
 4. Wetter <-> Pollen
    SEASON: Hauptmonate je Pollenart. Spearman-Korrelation zwischen Wetter
    und log1p(Pollen), nur innerhalb der Saison (Heatmap).
-   4b: Growing Degree Days (gdd) = max(Temperatur - 5 Grad, 0), aufsummiert
-       seit 1. Januar (gdd_cum). Bluehbeginn Birke = erster Tag >= 10 Pollen/m3.
-       Scatter Maerztemperatur vs. Bluehbeginn.
+   4b: Growing Degree Days: gdd und gdd_cum kommen aus Notebook 01 und
+       werden hier nicht neu berechnet. Bluehbeginn Birke = erster Tag
+       >= 10 Pollen/m3. Scatter Maerztemperatur vs. Bluehbeginn.
    4c: Trend des Bluehbeginns ueber die Jahre (lineare Regression).
 
 5. Persistenz
@@ -125,7 +139,53 @@ Zelle 7 - Speichern
    birke_bluehbeginn.csv.
 
 
-5. WAS WIR BEREITS HABEN (ERGEBNISSE)
+5. NOTEBOOK 03_features.ipynb - WAS JEDER ABSCHNITT MACHT
+-----------------------------------------------------------------------------
+Vorhersage-Situation: Am Morgen von Tag D wird die Stufe fuer Tag D
+vorhergesagt. Der Pollenwert eines Tages deckt 6 UTC bis 6 UTC des Folgetags
+ab und liegt erst am naechsten Morgen vor. Bekannt sind also die Pollenwerte
+bis D-1. Das Wetter von Tag D kommt im Betrieb aus der Wetterprognose; im
+Training wird dafuer das gemessene Wetter verwendet (etwas zu optimistisch).
+
+0. Laden & Einstellungen
+   ART = "birke", HORIZONT = 1 (Pollenwerte bis gestern bekannt),
+   LAGS = [1, 2, 3], TRAIN_BIS = 2023, VALID_JAHRE = [2024].
+   SEASON und THRESHOLDS wie in 02_eda. Windrichtung wird weggelassen.
+
+1. Fehlende Wetterwerte auffuellen
+   Median derselben Station im selben Monat, nur aus den Trainingsjahren
+   berechnet. Betrifft vor allem Sonne (3.4 %) und Strahlung (2.1 %).
+
+2. Lueckenloser Tageskalender
+   Pro Station werden fehlende Tage als leere Zeilen eingefuegt
+   (146'066 -> 203'161 Zeilen). Erst dann ist shift(1) wirklich "gestern".
+
+3. Features (51 Stueck)
+   3a Zeit:    doy_sin, doy_cos, gdd_cum
+   3b Wetter:  8 Groessen am Zieltag, je _lag1.._lag3 und _m7
+               (Mittel der 7 Vortage, mindestens 4 Tage vorhanden)
+   3c Pollen:  birke_lag1.._lag3 und birke_m7, nur Werte bis D-1
+   3d Station: hoehe, lat, lon; automatisch = 1 ab 2023
+
+4. Zielvariable
+   ziel_klasse 0-4 (keine .. sehr stark), ziel_stufe (Text), ziel_wert,
+   ziel_log. baseline_klasse = Stufe von gestern (Persistenz).
+   Behalten werden nur Maerz-Mai, Tage mit Messwert und allen Features.
+
+5. Zeitlicher Split
+   Train bis 2023, Validation 2024, Test 2025-2026.
+   Grund: Die Jahre ab 2023 (automatische Messung) muessen auch im Training
+   vorkommen, sonst ist das Flag "automatisch" dort immer 0.
+
+6. Kontrolle
+   Keine leeren Werte, Verteilung der Stufen, Zeilen pro Station und Teil,
+   Stichprobe der Vortageswerte, Messlatte Persistenz.
+
+7. Speichern
+   data/processed/features.csv
+
+
+6. WAS WIR BEREITS HABEN (ERGEBNISSE)
 -----------------------------------------------------------------------------
 Datensatz: 146'066 Tage, 15 Stationen, 1969 bis 24.09.2026.
   Aeltere Reihen ab den 1980ern; Payerne erst ab 2018, Sion ab 2023.
@@ -145,42 +205,54 @@ Wichtigste Befunde:
     Wind und Windrichtung: praktisch kein Zusammenhang (Tageswert).
   - Grosse Unterschiede zwischen Stationen: Bern/Zuerich/Lugano hoch,
     La Chaux-de-Fonds und Davos sehr tief und spaeter.
+  - Methodenwechsel 2023: Anteil Nulltage in der Saison sinkt bei Esche
+    von 35 auf 13 %, Buche 54 -> 32 %, Eiche 26 -> 14 %, Graeser 6 -> 0 %.
+    Bei der Birke bleibt er bei 43 %.
+
+Feature-Tabelle Birke (features.csv): 48'116 Zeilen, 51 Features.
+  Train 44'365 / Validation 1'226 / Test 2'525 Zeilen.
+  2.2 % der Saisontage entfernt (Vortageswerte fehlen nach Messluecken).
+  Sion hat nur 92 Trainingszeilen (Messung erst ab 2023).
+
+Messlatte Persistenz ("heute = gestern"), die das Modell schlagen muss:
+               Accuracy   F1 macro   Recall stark/sehr stark
+  Train          0.631      0.567      0.736
+  Validation     0.728      0.613      0.652
+  Test           0.779      0.690      0.800
 
 Entscheidungen fuer das Modell:
-  - Ziel: log1p(Konzentration) ODER Belastungsstufen (Klassifikation).
+  - Ziel: Belastungsstufen der Birke (Klassifikation), offizielle Skala.
+    ziel_log ist fuer eine spaetere Regression mitgespeichert.
   - Metrik: F1 / Recall fuer hohe Stufen, nicht nur Accuracy.
   - Training nur auf Saisonmonaten.
-  - Features: gdd_cum, Tageswetter + Wetter der Vortage, Lag-Features,
-    Station/Hoehe/Koordinaten, Flag automatisch (Jahr >= 2023).
-  - Baseline zum Schlagen: "morgen = heute" (Persistenz).
-  - Zeitlicher Split, neueste Jahre (automatische Messung) im Testset.
+  - Baseline zum Schlagen: Persistenz.
+  - Zeitlicher Split, Jahre ab 2023 auf Train/Validation/Test verteilt.
 
 
-6. NAECHSTER SCHRITT: 03_features.ipynb
+7. NAECHSTER SCHRITT: 04_modell.ipynb
 -----------------------------------------------------------------------------
-Ziel: Aus pollen_wetter_daily.csv eine trainierbare Tabelle bauen.
-  1. Entscheiden: Regression (log1p) oder Klassifikation (Stufen)?
-     Empfehlung: mit Klassifikation fuer die Birke starten.
-  2. Features bauen:
-       - Zeit: doy als sin/cos, gdd_cum
-       - Wetter: Werte von heute + Vortage (t-1..t-3), 7-Tage-Mittel
-       - Pollen-Lags: t-1, t-2, t-3, 7-Tage-Mittel
-         (Vorsicht Data Leakage bei mehrtaegiger Vorhersage!)
-       - Station: Hoehe, Koordinaten aus ogd-pollen_meta_stations.csv
-       - Flag automatisch
-  3. Zielvariable: Pollenwert von morgen (bzw. in 1..5 Tagen).
-  4. Zeitlicher Split, z.B.:
-       Train  bis 2020
-       Valid  2021-2022
-       Test   2023-2026
-  5. Speichern als data/processed/features.csv
+Tabelle laden:
+  df = pd.read_csv("../data/processed/features.csv", parse_dates=["date"])
+  KEINE_FEATURES = ["station", "date", "year", "split", "baseline_klasse",
+                    "ziel_wert", "ziel_log", "ziel_stufe", "ziel_klasse"]
+  FEATURES = [c for c in df.columns if c not in KEINE_FEATURES]
 
-Danach: 04_modell.ipynb
-  Baseline (Persistenz) -> Random Forest -> XGBoost vergleichen,
-  Feature Importance, Auswertung pro Station und Pollenart.
+  1. Baseline (Persistenz) auf Validation und Test auswerten.
+  2. Random Forest, danach XGBoost. Einstellungen auf Validation waehlen,
+     Test erst ganz am Schluss anschauen.
+  3. Bewerten mit F1 macro und Recall fuer stark/sehr stark, zusaetzlich
+     pro Station. Feature Importance anschauen.
+
+Danach:
+  - Gleiche Pipeline fuer die anderen Pollenarten (ART in 03 aendern).
+  - Vorhersage 2 bis 5 Tage im Voraus (HORIZONT in 03 aendern).
+  - Gemeinsamen Code nach src/ auslagern.
 
 Noch offen:
-  - Offizielle Belastungsstufen von MeteoSchweiz recherchieren und
-    THRESHOLDS in 02_eda anpassen.
-  - Fuer Live-Vorhersagen spaeter: Wetterprognose ueber
+  - Das Wetter des Zieltags ist im Training gemessen, im Betrieb eine
+    Prognose. Spaeter mit Prognosedaten pruefen:
     https://open-meteo.com/en/docs/meteoswiss-api
+  - download() in Notebook 01 ueberspringt vorhandene Dateien. Fuer neue
+    Daten die "recent"-Dateien in data/raw loeschen und 01 neu ausfuehren.
+  - 7-Tage-Mittel des Wetters nutzt nur Tage mit Pollenmessung (ca. 2 % der
+    Zeilen haben weniger als 7 Tage). Sauberer waere die volle Wetterreihe.
