@@ -12,6 +12,7 @@ Machine Learning 2/
       01_daten_laden.ipynb       Rohdaten laden und zusammenfuehren
       02_eda.ipynb               Explorative Datenanalyse
       03_features.ipynb          Features bauen, Ziel festlegen, Split
+      04_modell.ipynb            Kreuzvalidierung, Persistenz, RF, XGBoost
     data/
       raw/pollen/                30 CSVs Pollen (15 Stationen x historical/recent)
       raw/wetter/                30 CSVs Wetter (15 Stationen x historical/recent)
@@ -257,6 +258,20 @@ Entscheidungen fuer das Modell:
 
 7. NAECHSTER SCHRITT: 04_modell.ipynb
 -----------------------------------------------------------------------------
+Stand 09.10.2026 - angelegt: Bewertungsfunktion bewerte(), zeitliche
+Kreuzvalidierung zeit_cv() (trainiere bis t, pruefe auf t+1, t = 2018..2023),
+Persistenz und Random Forest. Mittel ueber die 6 Pruefjahre:
+               Accuracy   F1 macro   Recall stark/sehr stark
+  Persistenz     0.644      0.575      0.699
+  RF             0.700      0.640      0.740
+  RF balanced    0.700      0.663      0.827   (schlaegt Persistenz 6/6 Jahre)
+  XGB d5 bal.    0.707      0.673      0.848   Precision stark+ 0.769
+XGBoost (lr 0.05, 400 Baeume, Tiefe 3/5/7, mit/ohne Gewichte) ist nur
+knapp besser als RF balanced. Gewichte: Recall stark+ hoeher, Precision
+tiefer. Favorit vorerst: XGBoost, Tiefe 5, gewichtet.
+Offen in 04: Auswertung (Konfusionsmatrix, pro Station,
+Feature Importance, ohne Zieltag-Wetter), am Schluss einmal Test.
+
 Tabelle laden:
   df = pd.read_parquet("../data/processed/features.parquet")
   KEINE_FEATURES = ["station", "date", "year", "split", "baseline_klasse",
