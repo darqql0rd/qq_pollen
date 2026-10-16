@@ -22,6 +22,7 @@ Machine Learning 2/
         wetter_daily.parquet         Volle Wetterreihe inkl. gdd_cum (NB 01)
         birke_bluehbeginn.csv        Bluehbeginn Birke pro Station/Jahr (NB 02)
         features.parquet             Trainierbare Tabelle Birke (NB 03)
+        cv_cache/                    Zwischenspeicher Vorhersagen der Kreuzvalidierung (NB 04)
     src/
       config.py                  POLLEN, SEASON, THRESHOLDS, LABELS, to_class()
                                  (gemeinsam fuer alle Notebooks)
@@ -269,8 +270,29 @@ Persistenz und Random Forest. Mittel ueber die 6 Pruefjahre:
 XGBoost (lr 0.05, 400 Baeume, Tiefe 3/5/7, mit/ohne Gewichte) ist nur
 knapp besser als RF balanced. Gewichte: Recall stark+ hoeher, Precision
 tiefer. Favorit vorerst: XGBoost, Tiefe 5, gewichtet.
-Offen in 04: Auswertung (Konfusionsmatrix, pro Station,
-Feature Importance, ohne Zieltag-Wetter), am Schluss einmal Test.
+Konfusionsmatrix (12.10.2026, Vorhersagen der Pruefjahre 2019-2024):
+  99 % hoechstens 1 Stufe daneben (Persistenz 96.5 %). Recall stark
+  0.51 -> 0.71, sehr stark 0.63 -> 0.73. "Zu tief" 18 % -> 12 %.
+  Preis der Gewichtung: "keine" nur noch 0.80 statt 0.85 erkannt.
+Zwischenspeicher (12.10.2026): Die Vorhersagen jeder Modellvariante liegen
+  in data/processed/cv_cache/. Erster Durchlauf ca. 8 Min., danach ca. 15 s.
+  Schluessel aus Modell, Einstellungen, Features, Gewichten, Pruefjahren und
+  Inhalt der Trainingsdaten -> bei Aenderungen wird automatisch neu gerechnet.
+  Alles neu rechnen: Ordner cv_cache loeschen.
+Kennzahlen pro Station (16.10.2026, Abschnitt 5c): 14 von 15 Stationen
+  schlagen die Persistenz deutlich (F1 +0.05 bis +0.14). Davos (1591 m)
+  nicht: kein Gewinn, Recall stark+ 0.20, nur 3 % starke Tage. Saison dort
+  nicht verschoben (98 % der Birkenpollen Maerz-Mai). Sion unsicher (wenig Daten).
+Feature Importance (5d, Permutation nach Gruppen auf 2024): Pollen der
+  Vortage F1 -0.44 (birke_lag1 ~1/4 des Gains), Wetter am Zieltag -0.20,
+  Wetter Vortage -0.07, Jahreszeit -0.06, Station -0.01. Messmethode in
+  2024 nicht messbar (automatisch ueberall 1).
+Gegenprobe ohne Zieltag-Wetter (5e, gdd_cum durch Stand von gestern ersetzt):
+  F1 0.616 statt 0.673, Recall stark+ 0.781 statt 0.848. Schlaegt Persistenz
+  noch in 6/6 Jahren, 2023/2024 nur knapp. Betrieb mit Prognose: zwischen
+  0.616 und 0.673.
+Offen in 04: evtl. Davos verbessern, Pruefung mit echten Wetterprognosen,
+am Schluss einmal Test.
 
 Tabelle laden:
   df = pd.read_parquet("../data/processed/features.parquet")
@@ -288,6 +310,12 @@ Tabelle laden:
 
 Danach:
   - Gleiche Pipeline fuer die anderen Pollenarten (ART in 03 aendern).
+    Vorher: Dateinamen mit Art (features_{ART}.parquet in 03 und 04),
+    sonst ueberschreibt jeder Lauf die Birken-Tabelle. Als zweite Art
+    Graeser (viele Messtage, andere Saison). Zu beachten: Hasel/Erle
+    haben vor 2023 oft keinen Januar; Esche/Buche/Eiche/Graeser stark vom
+    Methodenwechsel betroffen; Buche/Eiche "sehr stark" ~0.1 % der Tage
+    (evtl. mit "stark" zusammenfassen).
   - Vorhersage 2 bis 5 Tage im Voraus (HORIZONT in 03 aendern).
   - Weiteren gemeinsamen Code nach src/ auslagern (z.B. Kalender, Lags).
 
