@@ -1,0 +1,195 @@
+POLLENFLUG-VORHERSAGE SCHWEIZ - ANLEITUNG FUER DAS TEAM
+Projekt herunterladen, einrichten und die Notebooks ausfuehren
+=============================================================================
+
+Diese Anleitung ist fuer Windows geschrieben. Hinweise fuer macOS stehen
+jeweils in Klammern.
+
+Ablauf in Kurzform:
+  1. Programme installieren (einmalig)
+  2. Projekt von GitHub herunterladen
+  3. Python-Umgebung einrichten
+  4. Projekt in PyCharm oeffnen
+  5. Notebooks 01 bis 04 der Reihe nach ausfuehren
+
+
+1. PROGRAMME INSTALLIEREN (EINMALIG)
+-----------------------------------------------------------------------------
+Du brauchst drei Programme:
+
+  Python 3.12 oder neuer      https://www.python.org/downloads/
+     WICHTIG beim Installieren unter Windows: das Haekchen
+     "Add python.exe to PATH" setzen.
+
+  Git                         https://git-scm.com/downloads
+     Bei allen Fragen einfach die Voreinstellung lassen.
+
+  PyCharm                     https://www.jetbrains.com/pycharm/
+     (Fuer Studierende gibt es die Professional-Version gratis.
+      VS Code mit der Jupyter-Erweiterung geht auch.)
+
+Pruefen, ob alles klappt: Eingabeaufforderung oeffnen (Windows-Taste,
+"cmd" tippen, Enter) und eingeben:
+
+  python --version
+  git --version
+
+Beide Befehle muessen eine Versionsnummer anzeigen.
+(macOS: Programm "Terminal" oeffnen und "python3 --version" eingeben.)
+
+
+2. PROJEKT VON GITHUB HERUNTERLADEN
+-----------------------------------------------------------------------------
+Adresse des Projekts: https://github.com/darqql0rd/qq_pollen
+
+Variante A - mit Git (empfohlen, so kannst du spaeter Updates holen):
+
+  In der Eingabeaufforderung zum Ordner wechseln, in dem das Projekt
+  liegen soll, z. B. Dokumente:
+
+    cd %USERPROFILE%\Documents
+    git clone https://github.com/darqql0rd/qq_pollen.git
+    cd qq_pollen
+
+  (macOS: cd ~/Documents  statt der ersten Zeile)
+
+Variante B - als ZIP ohne Git:
+
+  Auf der GitHub-Seite auf den gruenen Knopf "Code" klicken, dann
+  "Download ZIP". Die ZIP-Datei entpacken. Achtung: Mit dieser Variante
+  kannst du keine Updates mit "git pull" holen.
+
+Danach sieht der Ordner so aus:
+
+  qq_pollen/                  <- das ist der PROJEKTORDNER
+    ANLEITUNG.txt             <- diese Datei
+    requirements.txt          Liste der benoetigten Python-Pakete
+    qq_pollen/
+      PROJEKTSTAND.txt        Was bisher gemacht wurde und warum
+      notebooks/              01_daten_laden ... 04_modell
+      src/config.py           Gemeinsame Einstellungen
+
+Der Ordner data/ fehlt absichtlich. Die Daten sind zu gross fuer GitHub
+und werden von Notebook 01 direkt bei MeteoSchweiz heruntergeladen.
+
+
+3. PYTHON-UMGEBUNG EINRICHTEN (EINMALIG)
+-----------------------------------------------------------------------------
+Jede Person hat ihre eigene Umgebung (.venv). Sie wird nicht auf GitHub
+geteilt. In der Eingabeaufforderung im PROJEKTORDNER:
+
+  python -m venv .venv
+  .venv\Scripts\python.exe -m pip install -r requirements.txt
+
+(macOS:
+  python3 -m venv .venv
+  .venv/bin/python -m pip install -r requirements.txt )
+
+Die Installation dauert ein paar Minuten. Am Ende steht
+"Successfully installed ...".
+
+Tipp: Mit ".venv\Scripts\python.exe -m pip ..." umgehst du das
+"Aktivieren" der Umgebung. Unter Windows wird das Aktivieren in
+PowerShell oft blockiert, so ist es nicht noetig.
+
+
+4. PROJEKT IN PYCHARM OEFFNEN
+-----------------------------------------------------------------------------
+  a) PyCharm starten -> "Open" -> den PROJEKTORDNER qq_pollen waehlen
+     (den oberen, in dem ANLEITUNG.txt liegt - nicht den inneren).
+
+  b) Python-Umgebung einstellen:
+     File -> Settings -> Project: qq_pollen -> Python Interpreter
+     -> "Add Interpreter" -> "Add Local Interpreter"
+     -> "Select existing" -> Pfad zu .venv\Scripts\python.exe
+     (macOS: PyCharm -> Settings ..., Pfad .venv/bin/python)
+
+     Oft erkennt PyCharm die .venv von selbst und fragt, ob es sie
+     verwenden soll -> einfach bestaetigen.
+
+  c) Kontrolle: Unten in PyCharm das Terminal oeffnen. Vor der
+     Eingabezeile muss "(.venv)" stehen.
+
+  d) Notebook oeffnen: im Projektbaum qq_pollen/notebooks/01_daten_laden.ipynb
+     doppelklicken.
+
+Ohne PyCharm (z. B. mit dem Browser):
+  .venv\Scripts\python.exe -m jupyter lab
+  Es oeffnet sich ein Browserfenster, dort zu qq_pollen/notebooks gehen.
+
+
+5. NOTEBOOKS AUSFUEHREN - IMMER IN DIESER REIHENFOLGE
+-----------------------------------------------------------------------------
+Jedes Notebook braucht die Dateien, die das vorherige erzeugt.
+In jedem Notebook: alle Zellen von oben nach unten ausfuehren
+(PyCharm: "Run All", Jupyter Lab: Run -> Run All Cells).
+
+  01_daten_laden.ipynb   laedt die Rohdaten von MeteoSchweiz
+                         (Internet noetig, beim ersten Mal ca. 1-3 Min.)
+                         -> erzeugt data/raw/ und data/processed/
+  02_eda.ipynb           Explorative Datenanalyse, Grafiken
+  03_features.ipynb      baut die Trainingstabelle features.parquet
+  04_modell.ipynb        Kreuzvalidierung, Modelle, Auswertung
+                         Beim ersten Mal ca. 8 Minuten! Danach ca. 30 s,
+                         weil die Vorhersagen zwischengespeichert werden
+                         (Ordner data/processed/cv_cache).
+
+Die Ergebnisse und Entscheidungen sind in qq_pollen/PROJEKTSTAND.txt
+beschrieben - am besten zuerst dort lesen.
+
+Wichtig: Abschnitt 6 in Notebook 04 (Test auf 2025-2026) wird erst ganz
+am Schluss und nur einmal ausgefuehrt. Bitte die Testjahre nicht vorher
+anschauen, sonst ist die Bewertung nicht mehr unabhaengig.
+
+
+6. UPDATES HOLEN UND EIGENE AENDERUNGEN HOCHLADEN
+-----------------------------------------------------------------------------
+Neuesten Stand holen (im PROJEKTORDNER):
+
+  git pull
+
+Danach die Notebooks ab dem ersten geaenderten neu ausfuehren.
+
+Eigene Aenderungen hochladen (nur mit Schreibrechten auf dem Repository -
+sonst beim Besitzer nachfragen):
+
+  git status                         zeigt, was sich geaendert hat
+  git add qq_pollen/notebooks/03_features.ipynb     (Beispiel)
+  git commit -m "Kurze Beschreibung der Aenderung"
+  git push
+
+Bitte nicht gleichzeitig am selben Notebook arbeiten. Notebooks lassen
+sich bei Konflikten schlecht zusammenfuehren. Vorher kurz absprechen,
+wer welches Notebook bearbeitet.
+
+
+7. HAEUFIGE PROBLEME
+-----------------------------------------------------------------------------
+"python" wird nicht gefunden
+  -> Python neu installieren und "Add python.exe to PATH" ankreuzen.
+     Oder "py" statt "python" verwenden.
+
+ModuleNotFoundError: No module named 'pandas' (oder xgboost, pyarrow ...)
+  -> Das Notebook laeuft nicht mit der .venv. In PyCharm oben rechts im
+     Notebook den Interpreter bzw. Kernel auf .venv stellen (Schritt 4b).
+
+ModuleNotFoundError: No module named 'src'
+  -> Das Notebook muss aus dem Ordner qq_pollen/notebooks laufen. In
+     PyCharm ist das automatisch so. Bei Jupyter Lab aus dem
+     PROJEKTORDNER starten (Schritt 4).
+
+FileNotFoundError: ... data/processed/...parquet
+  -> Die vorherigen Notebooks wurden noch nicht ausgefuehrt. Mit 01
+     beginnen und der Reihe nach weiter.
+
+ImportError: Unable to find a usable engine ... pyarrow
+  -> .venv\Scripts\python.exe -m pip install pyarrow
+
+Notebook 01 laedt keine neuen Daten
+  -> Vorhandene Dateien werden nicht erneut geladen. Fuer den neuesten
+     Stand die "recent"-Dateien in qq_pollen/data/raw/pollen und
+     qq_pollen/data/raw/wetter loeschen und 01 neu ausfuehren.
+
+
+Datenquelle: MeteoSchweiz Open Data (OGD), Lizenz CC BY 4.0.
+In Arbeiten und Praesentationen bitte "Quelle: MeteoSchweiz" angeben.
