@@ -257,6 +257,10 @@ Feature-Tabelle Birke (features.parquet): 48'116 Zeilen, 51 Features.
   Zeilen haben sich _lag/_m7-Werte geaendert, Zeilen und Baseline gleich.
   Sion hat nur 92 Trainingszeilen (Messung erst ab 2023).
 
+ENDERGEBNIS (Phase 2, Test 2026, mit Wetterprognosen): XGBoost Tiefe 5,
+gewichtet - F1 macro 0.751 (Persistenz 0.709), Recall stark+ 0.902 (0.801),
+Precision stark+ 0.777 (0.806). Details Abschnitt 8, Etappe 5.
+
 Messlatte Persistenz ("heute = gestern") ab Phase 2 - FEST, wird nie mehr
 angepasst (ergebnisse/messlatte_persistenz.csv, auch pro Station):
                       F1 macro   Recall stark+   Precision stark+
@@ -411,7 +415,7 @@ Etappe 4 - Varianten A-D mit demselben Random Forest          ERLEDIGT
   Persistenz). Prognosefehler kosten nur ~0.01 F1. B/C/D liegen innerhalb
   von 0.01 -> mit einem Validierungsjahr nicht unterscheidbar.
   Pro Station unter Persistenz: Davos, Bern, Sion, Payerne.
-Etappe 5 - Feinschliff, danach einmal Test 2026        TUNING ERLEDIGT
+Etappe 5 - Feinschliff, danach einmal Test 2026               ERLEDIGT
   Entscheidung vor dem Tuning: Variante B, Hauptkriterium F1 macro
   (Recall/Precision stark+ mitgeschrieben). Uebernahmeregel: Aenderung nur
   bei F1 macro +0.01 oder mehr; je Experiment eine Aenderung gegenueber B.
@@ -430,4 +434,15 @@ Etappe 5 - Feinschliff, danach einmal Test 2026        TUNING ERLEDIGT
   Einstellungen wie der Favorit aus Phase 1 (6 Pruefjahre), also nicht nur
   auf 2025 gestuetzt. Schlaegt Persistenz an 12/15 Stationen (nicht: Bern
   knapp, Davos, Sion). 0.744 ist als Bestwert aus 8 Laeufen eher optimistisch.
-  OFFEN: einmal Test 2026.
+  TEST 2026 (einmalig, 23.10.2026; NB 05 Abschnitt 4, ergebnisse/test_2026.csv):
+  Modell neu trainiert auf allen Jahren bis 2025 (gemessen), Test 2026 mit
+  echten Prognosen als Zieltag-Wetter.
+                              F1 macro   Recall stark+   Precision stark+
+    Persistenz (Messlatte)      0.709        0.801            0.806
+    Modell                      0.751        0.902            0.777
+    Gewinn                     +0.043       +0.101           -0.029
+  Nur 1 starker Tag als "keine" vorhergesagt, kein sehr starker Tag tiefer
+  als "stark". Mehr Fehlalarme (78 maessige Tage als stark).
+  Pro Station besser als Persistenz an 9/15; deutlich schlechter nur
+  La Chaux-de-Fonds (-0.10), knapp schlechter Bern, Locarno, Lugano, Luzern.
+  Am Modell wird nach dem Test nichts mehr geaendert.
