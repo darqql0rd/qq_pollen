@@ -1,5 +1,5 @@
 POLLENFLUG-VORHERSAGE SCHWEIZ - PROJEKTSTAND
-Stand: 09.10.2026
+Stand: 23.10.2026
 =============================================================================
 
 1. PROJEKTSTRUKTUR
@@ -12,7 +12,8 @@ Machine Learning 2/
       01_daten_laden.ipynb       Rohdaten laden und zusammenfuehren
       02_eda.ipynb               Explorative Datenanalyse
       03_features.ipynb          Features bauen, Ziel festlegen, Split
-      04_modell.ipynb            Kreuzvalidierung, Persistenz, RF, XGBoost
+      04_modell.ipynb            Phase 1: Kreuzvalidierung, RF, XGBoost (gemessenes Wetter)
+      05_modell_prognose.ipynb   Phase 2: Modell mit Wetterprognosen (ab 23.10.2026)
     data/
       raw/pollen/                30 CSVs Pollen (15 Stationen x historical/recent)
       raw/wetter/                30 CSVs Wetter (15 Stationen x historical/recent)
@@ -22,10 +23,15 @@ Machine Learning 2/
         wetter_daily.parquet         Volle Wetterreihe inkl. gdd_cum (NB 01)
         birke_bluehbeginn.csv        Bluehbeginn Birke pro Station/Jahr (NB 02)
         features.parquet             Trainierbare Tabelle Birke (NB 03)
+        features_referenz_messung.parquet  Stand nach Etappe 1, Referenz fuer Etappe 3
         cv_cache/                    Zwischenspeicher Vorhersagen der Kreuzvalidierung (NB 04)
     src/
       config.py                  POLLEN, SEASON, THRESHOLDS, LABELS, to_class()
                                  (gemeinsam fuer alle Notebooks)
+      bewertung.py               bewerte(y_true, y_pred, station): einheitliche
+                                 Bewertung ab Phase 2 (gesamt + pro Station)
+    ergebnisse/                  Im Repo versioniert (anders als data/)
+      messlatte_persistenz.csv   Feste Messlatte Validation 2025 / Test 2026
 
 Arbeitsumgebung starten: PyCharm oeffnen, im Terminal muss "(.venv)" stehen.
 Falls nicht:  .\.venv\Scripts\Activate.ps1
@@ -198,9 +204,11 @@ Training wird dafuer das gemessene Wetter verwendet (etwas zu optimistisch).
    Behalten werden nur Maerz-Mai, Tage mit Messwert und allen Features.
 
 5. Zeitlicher Split
-   Train bis 2023, Validation 2024, Test 2025-2026.
-   Grund: Die Jahre ab 2023 (automatische Messung) muessen auch im Training
-   vorkommen, sonst ist das Flag "automatisch" dort immer 0.
+   Train bis 2024, Validation 2025, Test 2026 (seit 23.10.2026; vorher Train
+   bis 2023, Validation 2024, Test 2025-2026).
+   Grund: Wetterprognosen sind erst ab 2024 lueckenlos im Archiv. So gibt es
+   eine Trainingssaison mit Prognosen, und Validation/Test liegen beide in
+   der Zeit mit Prognosen und automatischer Messung.
 
 6. Kontrolle
    Keine leeren Werte, Verteilung der Stufen, Zeilen pro Station und Teil,
@@ -236,17 +244,21 @@ Wichtigste Befunde:
     Bei der Birke bleibt er bei 43 %.
 
 Feature-Tabelle Birke (features.parquet): 48'116 Zeilen, 51 Features.
-  Train 44'365 / Validation 1'226 / Test 2'525 Zeilen.
+  Train 45'591 / Validation 1'298 / Test 1'227 Zeilen (Split seit 23.10.2026).
+  Mit dem neuen Split fliesst 2024 in die Mediane fuer fehlende Wetterwerte:
+  an 2'159 Zeilen aendern sich aufgefuellte Werte bei Sonne/Strahlung.
   2.2 % der Saisontage entfernt (Pollen der Vortage fehlen nach Messluecken).
   Seit 09.10.2026 Wetter-Features aus der vollen Wetterreihe: bei 2-4 % der
   Zeilen haben sich _lag/_m7-Werte geaendert, Zeilen und Baseline gleich.
   Sion hat nur 92 Trainingszeilen (Messung erst ab 2023).
 
-Messlatte Persistenz ("heute = gestern"), die das Modell schlagen muss:
-               Accuracy   F1 macro   Recall stark/sehr stark
-  Train          0.631      0.567      0.736
-  Validation     0.728      0.613      0.652
-  Test           0.779      0.690      0.800
+Messlatte Persistenz ("heute = gestern") ab Phase 2 - FEST, wird nie mehr
+angepasst (ergebnisse/messlatte_persistenz.csv, auch pro Station):
+                      F1 macro   Recall stark+   Precision stark+
+  Validation 2025       0.660        0.799            0.797
+  Test 2026             0.709        0.801            0.806
+(Alte Messlatte mit Split bis 2023, nur noch fuer Phase 1 relevant:
+ Validation 2024 F1 0.613 / Recall 0.652, Test 2025-2026 F1 0.690 / 0.800.)
 
 Entscheidungen fuer das Modell:
   - Ziel: Belastungsstufen der Birke (Klassifikation), offizielle Skala.
@@ -254,11 +266,15 @@ Entscheidungen fuer das Modell:
   - Metrik: F1 / Recall fuer hohe Stufen, nicht nur Accuracy.
   - Training nur auf Saisonmonaten.
   - Baseline zum Schlagen: Persistenz.
-  - Zeitlicher Split, Jahre ab 2023 auf Train/Validation/Test verteilt.
+  - Zeitlicher Split: Train bis 2024, Validation 2025, Test 2026.
 
 
-7. NAECHSTER SCHRITT: 04_modell.ipynb
+7. PHASE 1: 04_modell.ipynb (WETTER DES ZIELTAGS GEMESSEN)
 -----------------------------------------------------------------------------
+Hinweis 23.10.2026: Die Zahlen unten sind vom Stand 16.10.2026. Nach der
+Split-Aenderung (2024 fliesst in die Mediane) verschieben sie sich um hoechstens
++-0.005, z. B. XGB d5 balanced F1 0.675, Gegenprobe ohne Zieltag-Wetter 0.615.
+
 Stand 09.10.2026 - angelegt: Bewertungsfunktion bewerte(), zeitliche
 Kreuzvalidierung zeit_cv() (trainiere bis t, pruefe auf t+1, t = 2018..2023),
 Persistenz und Random Forest. Mittel ueber die 6 Pruefjahre:
@@ -321,9 +337,32 @@ Danach:
 
 Noch offen:
   - Das Wetter des Zieltags ist im Training gemessen, im Betrieb eine
-    Prognose. Spaeter mit Prognosedaten pruefen:
-    https://open-meteo.com/en/docs/meteoswiss-api
+    Prognose -> wird in Phase 2 bearbeitet (Abschnitt 8).
   - download() in Notebook 01 ueberspringt vorhandene Dateien. Fuer neue
     Daten die "recent"-Dateien in data/raw loeschen und 01 neu ausfuehren.
-  - Alte CSVs in data/processed (pollen_wetter_daily.csv, features.csv)
-    sind durch die Parquet-Dateien ersetzt und koennen geloescht werden.
+
+
+8. PHASE 2: MODELL MIT WETTERPROGNOSEN (AB 23.10.2026)
+-----------------------------------------------------------------------------
+Problem: Das Modell wurde mit dem gemessenen Wetter des Zieltags trainiert.
+Am Morgen der Vorhersage gibt es aber nur eine Wetterprognose.
+
+Vorgehen in 5 Etappen, Regeln: pro Experiment nur eine Aenderung, nach
+jeder Etappe ein Commit.
+
+Etappe 1 - Bewertung festlegen                                  ERLEDIGT
+  Neuer Split: Train bis 2024, Validation 2025, Test 2026 (in NB 03).
+  bewerte(y_true, y_pred, station) in src/bewertung.py: F1 macro, Recall
+  und Precision stark+, gesamt und pro Station.
+  Messlatte Persistenz in NB 05 berechnet und in
+  ergebnisse/messlatte_persistenz.csv eingefroren (Werte siehe Abschnitt 6).
+  NB 05 bricht ab, falls sich die Messlatte je aendern sollte.
+  NB 04 bleibt als Phase 1 bestehen, nutzt nur Jahre bis 2024.
+
+Etappe 2 - Prognosedaten holen, zuerst im Kleinen                OFFEN
+Etappe 3 - Features in NB 03 umschaltbar (messung/prognose)      OFFEN
+  Pruefung: mit "messung" muss genau features_referenz_messung.parquet
+  herauskommen.
+Etappe 4 - Varianten A-D mit demselben Random Forest             OFFEN
+  Jeder Lauf als Zeile in ergebnisse/experimente.csv.
+Etappe 5 - Feinschliff, danach einmal Test 2026                  OFFEN
