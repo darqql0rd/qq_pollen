@@ -28,6 +28,7 @@ Machine Learning 2/
         birke_bluehbeginn.csv        Bluehbeginn Birke pro Station/Jahr (NB 02)
         features.parquet             Trainierbare Tabelle Birke (NB 03)
         features_referenz_messung.parquet  Stand nach Etappe 1, Referenz fuer Etappe 3
+        features_prognose.parquet    Wie features.parquet, Zieltag-Wetter aus Prognose (NB 03)
         cv_cache/                    Zwischenspeicher Vorhersagen der Kreuzvalidierung (NB 04)
     src/
       config.py                  POLLEN, SEASON, THRESHOLDS, LABELS, to_class()
@@ -381,9 +382,18 @@ Etappe 2 - Prognosedaten holen, zuerst im Kleinen             ERLEDIGT
     Niederschlag MAE 1.7 mm (r 0.79), Feuchte 4.5 %, Strahlung 23 W/m2, Wind 0.5 m/s
     Sonnenschein: Bias +170 min/Tag (Messung im Mittel 368) -> systematisch
       zu hoch. Spaeter als eigenes Experiment: weglassen oder korrigieren.
-Etappe 3 - Features in NB 03 umschaltbar (messung/prognose)      OFFEN
-  Pruefung: mit "messung" muss genau features_referenz_messung.parquet
-  herauskommen.
+Etappe 3 - Features in NB 03 umschaltbar (messung/prognose)   ERLEDIGT
+  Schalter WETTER_QUELLE in NB 03 (Zelle Einstellungen, oder Umgebungs-
+  variable WETTER_QUELLE beim Ausfuehren von der Kommandozeile).
+  "messung"  -> features.parquet (wie bisher)
+  "prognose" -> features_prognose.parquet: nur die 8 Wetterwerte des
+     Zieltags aus der Prognose; Vortage (_lag, _m7) bleiben gemessen
+     (am Morgen bekannt); gdd_cum = gemessener Stand von gestern +
+     max(prognostizierte temp_mittel - 5, 0). Nur Saisons 2024-2026:
+     Train 2024 1'226 / Validation 2025 1'298 / Test 2026 1'227 Zeilen.
+  Pruefung fest in NB 03 eingebaut: mit "messung" identisch mit
+  features_referenz_messung.parquet (bestanden). Prognose-Tabelle:
+  nur Zieltag-Wetter und gdd_cum unterscheiden sich, alles andere gleich.
 Etappe 4 - Varianten A-D mit demselben Random Forest             OFFEN
   Jeder Lauf als Zeile in ergebnisse/experimente.csv.
 Etappe 5 - Feinschliff, danach einmal Test 2026                  OFFEN
