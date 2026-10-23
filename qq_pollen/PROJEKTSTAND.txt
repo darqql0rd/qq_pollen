@@ -411,4 +411,23 @@ Etappe 4 - Varianten A-D mit demselben Random Forest          ERLEDIGT
   Persistenz). Prognosefehler kosten nur ~0.01 F1. B/C/D liegen innerhalb
   von 0.01 -> mit einem Validierungsjahr nicht unterscheidbar.
   Pro Station unter Persistenz: Davos, Bern, Sion, Payerne.
-Etappe 5 - Feinschliff, danach einmal Test 2026                  OFFEN
+Etappe 5 - Feinschliff, danach einmal Test 2026        TUNING ERLEDIGT
+  Entscheidung vor dem Tuning: Variante B, Hauptkriterium F1 macro
+  (Recall/Precision stark+ mitgeschrieben). Uebernahmeregel: Aenderung nur
+  bei F1 macro +0.01 oder mehr; je Experiment eine Aenderung gegenueber B.
+  8 Experimente (NB 05 Abschnitt 3, alle in experimente.csv):
+                              F1 macro   Recall stark+   Precision stark+
+    B Random Forest             0.704        0.827            0.815
+    B ohne sonne_min Zieltag    0.707        0.833            0.842  (nicht uebernommen)
+    RF min_samples_leaf 1       0.710        0.799            0.855
+    RF min_samples_leaf 20      0.672        0.861            0.796
+    RF max_features 0.5         0.722        0.837            0.857
+    RF ohne class_weight        0.717        0.735            0.893
+    XGB Tiefe 3 gewichtet       0.723        0.864            0.836
+    XGB Tiefe 5 gewichtet       0.744        0.881            0.858  <- GEWAEHLT
+    XGB Tiefe 7 gewichtet       0.743        0.816            0.836
+  Gewaehlt: XGBoost Tiefe 5, gewichtet (lr 0.05, 400 Baeume) - gleiche
+  Einstellungen wie der Favorit aus Phase 1 (6 Pruefjahre), also nicht nur
+  auf 2025 gestuetzt. Schlaegt Persistenz an 12/15 Stationen (nicht: Bern
+  knapp, Davos, Sion). 0.744 ist als Bestwert aus 8 Laeufen eher optimistisch.
+  OFFEN: einmal Test 2026.
