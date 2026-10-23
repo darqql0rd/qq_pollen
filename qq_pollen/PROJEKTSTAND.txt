@@ -10,6 +10,7 @@ Machine Learning 2/
   qq_pollen/
     notebooks/
       01_daten_laden.ipynb       Rohdaten laden und zusammenfuehren
+      01b_prognosen_laden.ipynb  Wetterprognosen von Open-Meteo laden und pruefen
       02_eda.ipynb               Explorative Datenanalyse
       03_features.ipynb          Features bauen, Ziel festlegen, Split
       04_modell.ipynb            Phase 1: Kreuzvalidierung, RF, XGBoost (gemessenes Wetter)
@@ -18,9 +19,12 @@ Machine Learning 2/
       raw/pollen/                30 CSVs Pollen (15 Stationen x historical/recent)
       raw/wetter/                30 CSVs Wetter (15 Stationen x historical/recent)
       raw/meta/                  Metadaten (Stationen, Parameter)
+      raw/prognose/              Stuendliche Prognosen von Open-Meteo (NB 01b)
+      raw/wetter_stunden/        Stundenwerte Zuerich, Kontrolle der Tagesfenster
       processed/
         pollen_wetter_daily.parquet  Pollen + Wetter, Tage mit Pollenmessung (NB 01)
         wetter_daily.parquet         Volle Wetterreihe inkl. gdd_cum (NB 01)
+        prognose_daily.parquet       Prognose-Tageswerte pro Station ab 2024 (NB 01b)
         birke_bluehbeginn.csv        Bluehbeginn Birke pro Station/Jahr (NB 02)
         features.parquet             Trainierbare Tabelle Birke (NB 03)
         features_referenz_messung.parquet  Stand nach Etappe 1, Referenz fuer Etappe 3
@@ -359,7 +363,24 @@ Etappe 1 - Bewertung festlegen                                  ERLEDIGT
   NB 05 bricht ab, falls sich die Messlatte je aendern sollte.
   NB 04 bleibt als Phase 1 bestehen, nutzt nur Jahre bis 2024.
 
-Etappe 2 - Prognosedaten holen, zuerst im Kleinen                OFFEN
+Etappe 2 - Prognosedaten holen, zuerst im Kleinen             ERLEDIGT
+  Notebook 01b_prognosen_laden.ipynb. Quelle: Open-Meteo Previous Runs API,
+  Prognose von 1 Tag vorher (_previous_day1). NICHT die Historical Forecast
+  API (die setzt die ersten Stunden jedes Laufs zusammen, fast eine Messung).
+  Abgefragt am Ort und auf der Hoehe der Wetterstation.
+  Tagesfenster wie MeteoSchweiz (mit Stundenwerten Zuerich geprueft):
+    alle Groessen 0-24 UTC, Niederschlag 6 UTC - 6 UTC Folgetag.
+  Archiv lueckenlos ab 19.01.2024 fuer ICON und ECMWF; MeteoSchweiz ICON-CH
+  erst ab Juli 2025 -> nicht nutzbar.
+  Modellwahl im Kleinen (Zuerich, April 2024): icon_seamless (= ICON-D2,
+  2 km, Luecken mit ICON-EU gefuellt). Temperatur MAE 0.52 C, ECMWF 1.95 C.
+  Pruefung alle Stationen, Saison 2024-2026:
+    keine Luecken (4'140 Saisontage)
+    Temperatur Tagesmittel MAE 0.62 C (Bias +0.17), Max 1.08, Min 1.27
+    pro Station 0.47 C (Basel) bis 0.90 C (Sion)
+    Niederschlag MAE 1.7 mm (r 0.79), Feuchte 4.5 %, Strahlung 23 W/m2, Wind 0.5 m/s
+    Sonnenschein: Bias +170 min/Tag (Messung im Mittel 368) -> systematisch
+      zu hoch. Spaeter als eigenes Experiment: weglassen oder korrigieren.
 Etappe 3 - Features in NB 03 umschaltbar (messung/prognose)      OFFEN
   Pruefung: mit "messung" muss genau features_referenz_messung.parquet
   herauskommen.

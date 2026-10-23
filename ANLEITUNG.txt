@@ -66,7 +66,7 @@ Danach sieht der Ordner so aus:
     requirements.txt          Liste der benoetigten Python-Pakete
     qq_pollen/
       PROJEKTSTAND.txt        Was bisher gemacht wurde und warum
-      notebooks/              01_daten_laden ... 04_modell
+      notebooks/              01_daten_laden ... 05_modell_prognose
       src/config.py           Gemeinsame Einstellungen
 
 Der Ordner data/ fehlt absichtlich. Die Daten sind zu gross fuer GitHub
@@ -127,19 +127,25 @@ In jedem Notebook: alle Zellen von oben nach unten ausfuehren
   01_daten_laden.ipynb   laedt die Rohdaten von MeteoSchweiz
                          (Internet noetig, beim ersten Mal ca. 1-3 Min.)
                          -> erzeugt data/raw/ und data/processed/
+  01b_prognosen_laden    laedt Wetterprognosen von Open-Meteo
+      .ipynb             (Internet noetig, beim ersten Mal ca. 5-10 Min.,
+                         danach werden die gespeicherten Dateien gelesen)
   02_eda.ipynb           Explorative Datenanalyse, Grafiken
   03_features.ipynb      baut die Trainingstabelle features.parquet
-  04_modell.ipynb        Kreuzvalidierung, Modelle, Auswertung
+  04_modell.ipynb        Phase 1: Kreuzvalidierung, Modelle, Auswertung
                          Beim ersten Mal ca. 8 Minuten! Danach ca. 30 s,
                          weil die Vorhersagen zwischengespeichert werden
                          (Ordner data/processed/cv_cache).
+  05_modell_prognose     Phase 2: Modell mit Wetterprognosen, feste
+      .ipynb             Messlatte (Ordner qq_pollen/ergebnisse)
 
 Die Ergebnisse und Entscheidungen sind in qq_pollen/PROJEKTSTAND.txt
 beschrieben - am besten zuerst dort lesen.
 
-Wichtig: Abschnitt 6 in Notebook 04 (Test auf 2025-2026) wird erst ganz
-am Schluss und nur einmal ausgefuehrt. Bitte die Testjahre nicht vorher
-anschauen, sonst ist die Bewertung nicht mehr unabhaengig.
+Wichtig: Der Test auf 2026 (Notebook 05, Etappe 5) wird erst ganz am
+Schluss und nur einmal ausgefuehrt. Bitte das Testjahr nicht vorher fuer
+Modellentscheide verwenden, sonst ist die Bewertung nicht mehr unabhaengig.
+Split: Train bis 2024, Validation 2025, Test 2026.
 
 
 6. UPDATES HOLEN UND EIGENE AENDERUNGEN HOCHLADEN
@@ -191,5 +197,6 @@ Notebook 01 laedt keine neuen Daten
      qq_pollen/data/raw/wetter loeschen und 01 neu ausfuehren.
 
 
-Datenquelle: MeteoSchweiz Open Data (OGD), Lizenz CC BY 4.0.
-In Arbeiten und Praesentationen bitte "Quelle: MeteoSchweiz" angeben.
+Datenquellen: MeteoSchweiz Open Data (OGD) und Open-Meteo (Wetterprognosen),
+beide Lizenz CC BY 4.0. In Arbeiten und Praesentationen bitte
+"Quelle: MeteoSchweiz, Open-Meteo" angeben.
