@@ -15,6 +15,8 @@ Machine Learning 2/
       03_features.ipynb          Features bauen, Ziel festlegen, Split
       04_modell.ipynb            Phase 1: Kreuzvalidierung, RF, XGBoost (gemessenes Wetter)
       05_modell_prognose.ipynb   Phase 2: Modell mit Wetterprognosen (ab 23.10.2026)
+      06_alle_arten.ipynb        Phase 3: gleiche Methode fuer alle Pollenarten
+    features_bauen.py            Baut die Feature-Tabellen fuer mehrere Arten (NB 03)
     data/
       raw/pollen/                30 CSVs Pollen (15 Stationen x historical/recent)
       raw/wetter/                30 CSVs Wetter (15 Stationen x historical/recent)
@@ -26,9 +28,11 @@ Machine Learning 2/
         wetter_daily.parquet         Volle Wetterreihe inkl. gdd_cum (NB 01)
         prognose_daily.parquet       Prognose-Tageswerte pro Station ab 2024 (NB 01b)
         birke_bluehbeginn.csv        Bluehbeginn Birke pro Station/Jahr (NB 02)
-        features.parquet             Trainierbare Tabelle Birke (NB 03)
-        features_referenz_messung.parquet  Stand nach Etappe 1, Referenz fuer Etappe 3
-        features_prognose.parquet    Wie features.parquet, Zieltag-Wetter aus Prognose (NB 03)
+        features_<art>.parquet       Trainierbare Tabelle pro Pollenart (NB 03),
+                                     z. B. features_birke.parquet
+        features_<art>_prognose.parquet  Dasselbe, Zieltag-Wetter aus Prognose
+        features_referenz_messung.parquet  Birke, Stand nach Etappe 1 (Pruefung NB 03)
+        laeufe/                      Ausgefuehrte NB-03-Laeufe von features_bauen.py
         cv_cache/                    Zwischenspeicher Vorhersagen der Kreuzvalidierung (NB 04)
     src/
       config.py                  POLLEN, SEASON, THRESHOLDS, LABELS, to_class()
@@ -36,7 +40,10 @@ Machine Learning 2/
       bewertung.py               bewerte(y_true, y_pred, station): einheitliche
                                  Bewertung ab Phase 2 (gesamt + pro Station)
     ergebnisse/                  Im Repo versioniert (anders als data/)
-      messlatte_persistenz.csv   Feste Messlatte Validation 2025 / Test 2026
+      <art>/                     pro Pollenart (birke, graeser, ...):
+        messlatte_persistenz.csv   feste Messlatte Validation 2025 / Test 2026
+        experimente.csv            Protokoll der Laeufe auf Validation
+        test_2026.csv              einmaliges Testergebnis
 
 Arbeitsumgebung starten: PyCharm oeffnen, im Terminal muss "(.venv)" stehen.
 Falls nicht:  .\.venv\Scripts\Activate.ps1
@@ -446,3 +453,36 @@ Etappe 5 - Feinschliff, danach einmal Test 2026               ERLEDIGT
   Pro Station besser als Persistenz an 9/15; deutlich schlechter nur
   La Chaux-de-Fonds (-0.10), knapp schlechter Bern, Locarno, Lugano, Luzern.
   Am Modell wird nach dem Test nichts mehr geaendert.
+
+
+9. PHASE 3: ALLE POLLENARTEN (AB 23.10.2026)
+-----------------------------------------------------------------------------
+Ziel: dieselbe Methode wie bei der Birke fuer alle 7 Arten, ohne neues Tuning
+pro Art (sonst wieder Anpassung an das Validierungsjahr).
+
+Umbau:
+  - NB 03: Pollenart als Schalter ART (Standard "birke", auch per Umgebungs-
+    variable). Dateien pro Art: features_<art>.parquet / _prognose.parquet.
+  - features_bauen.py (im Ordner qq_pollen): fuehrt NB 03 fuer jede Art in
+    beiden Modi aus.  ..\.venv\Scripts\python.exe features_bauen.py [arten]
+  - NB 06_alle_arten.ipynb: pro Art Messlatte einfrieren, Validation 2025,
+    Test 2026 nur wenn freigegeben (TEST_FREIGEGEBEN) UND Validation bestanden.
+    Ergebnisse in ergebnisse/<art>/. Birke laeuft als Kontrolle mit und muss
+    exakt NB 05 ergeben (bestanden).
+  - Ergebnisse der Birke nach ergebnisse/birke/ verschoben; NB 04/05 lesen
+    features_birke*.parquet (unveraendert, Pruefungen bestanden).
+
+Stand pro Art (Validation 2025, mit Prognosen):
+                F1 Persistenz   F1 Modell   Recall stark+   Precision stark+   Test 2026
+  birke             0.660         0.744         0.881            0.858          0.751 (Pers. 0.709)
+  graeser           0.463         0.554         0.887            0.786          noch nicht freigegeben
+Graeser: Modell in jeder Stufe besser, an 11/15 Stationen (schlechter: Bern,
+  Locarno, Neuchatel, Zuerich). F1 macro tief, weil es seit 2023 in der Saison
+  fast keine Tage ohne Graeserpollen mehr gibt (2025: 6 von 1'306) -> Stufe
+  "keine" hat F1 0 fuer Modell und Persistenz. Ueber die 4 anderen Stufen:
+  Modell 0.692, Persistenz 0.579. Folge des Methodenwechsels, kein Modellfehler.
+
+Offen:
+  - Test 2026 Graeser freigeben
+  - Uebrige Arten: hasel, erle, esche, buche, eiche (features_bauen.py, dann 06)
+  - Danach: Standorte ohne Messstation (Leave-one-station-out mit Nachbarstation)

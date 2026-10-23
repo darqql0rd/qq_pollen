@@ -1,0 +1,2 @@
+datum,variante,beschreibung,modell,einstellungen,n_features,train_zeilen,f1_macro,recall_stark+,precision_stark+,f1_persistenz
+2026-10-23,B_xgb_d5,"Methode aus Notebook 05: Training gemessen bis 2024, XGBoost Tiefe 5 gewichtet, Validation mit Prognosen",XGBClassifier,"{""colsample_bytree"": 0.8, ""gewichte"": ""balanced"", ""learning_rate"": 0.05, ""max_depth"": 5, ""min_child_weight"": 5, ""n_estimators"": 400, ""n_jobs"": -1, ""objective"": ""multi:softprob"", ""random_state"": 42, ""subsample"": 0.8, ""tree_method"": ""hist""}",51,46532,0.5538,0.8868,0.786,0.4632
