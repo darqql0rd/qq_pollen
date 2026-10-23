@@ -472,17 +472,28 @@ Umbau:
   - Ergebnisse der Birke nach ergebnisse/birke/ verschoben; NB 04/05 lesen
     features_birke*.parquet (unveraendert, Pruefungen bestanden).
 
-Stand pro Art (Validation 2025, mit Prognosen):
-                F1 Persistenz   F1 Modell   Recall stark+   Precision stark+   Test 2026
-  birke             0.660         0.744         0.881            0.858          0.751 (Pers. 0.709)
-  graeser           0.463         0.554         0.887            0.786          noch nicht freigegeben
-Graeser: Modell in jeder Stufe besser, an 11/15 Stationen (schlechter: Bern,
-  Locarno, Neuchatel, Zuerich). F1 macro tief, weil es seit 2023 in der Saison
-  fast keine Tage ohne Graeserpollen mehr gibt (2025: 6 von 1'306) -> Stufe
-  "keine" hat F1 0 fuer Modell und Persistenz. Ueber die 4 anderen Stufen:
-  Modell 0.692, Persistenz 0.579. Folge des Methodenwechsels, kein Modellfehler.
+Stand pro Art (Validation 2025, mit Prognosen; Test 2026 wo freigegeben):
+                F1 Pers.  F1 Modell  Gewinn  Recall st+  Prec. st+  Test 2026 (Pers.)
+  hasel          0.444     0.538    +0.093    0.767      0.495     -
+  erle           0.555     0.627    +0.072    0.855      0.624     -
+  esche          0.652     0.667    +0.015    0.896      0.863     -
+  birke          0.660     0.744    +0.084    0.881      0.858     0.751 (0.709) bestanden
+  buche          0.681     0.631    -0.050     -          -        gesperrt
+  eiche          0.555     0.595    +0.041    0.753      0.604     -
+  graeser        0.463     0.554    +0.091    0.887      0.786     0.562 (0.714) NICHT bestanden
+Buche: Validation nicht bestanden. 2025 schwaches Buchenjahr (Mastjahre),
+  kein einziger starker Tag -> ueber starke Tage keine Aussage. Test gesperrt.
+Hasel: viele Fehlalarme (Precision stark+ 0.495), 2025 nur 2 sehr starke Tage.
+Graeser Test 2026 (freigegeben 23.10.2026): nach festgelegtem Kriterium F1
+  macro NICHT bestanden. Ursache: nur 3 Tage "keine" im Test, Persistenz trifft
+  alle 3 (F1 1.0), Modell keinen (0.0) -> zaehlt 1/5 des F1 macro. In allen
+  anderen Stufen Modell besser: F1 macro ohne "keine" 0.703 vs 0.642, Recall
+  stark+ 0.884 vs 0.787, Precision stark+ 0.799 vs 0.784, exakt 0.690 vs 0.641.
+  Kriterium wird NICHT nachtraeglich geaendert; Ergebnis bleibt mit Erklaerung.
+Lehre: F1 macro ist bei fast leeren Stufen sehr unruhig. Umgang damit VOR der
+  Freigabe weiterer Tests entscheiden.
 
 Offen:
-  - Test 2026 Graeser freigeben
-  - Uebrige Arten: hasel, erle, esche, buche, eiche (features_bauen.py, dann 06)
+  - Regel fuer fast leere Stufen festlegen, dann Tests fuer hasel, erle, esche, eiche
+  - Buche: Umgang mit Mastjahren klaeren (Test gesperrt)
   - Danach: Standorte ohne Messstation (Leave-one-station-out mit Nachbarstation)
