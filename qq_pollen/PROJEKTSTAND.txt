@@ -394,6 +394,21 @@ Etappe 3 - Features in NB 03 umschaltbar (messung/prognose)   ERLEDIGT
   Pruefung fest in NB 03 eingebaut: mit "messung" identisch mit
   features_referenz_messung.parquet (bestanden). Prognose-Tabelle:
   nur Zieltag-Wetter und gdd_cum unterscheiden sich, alles andere gleich.
-Etappe 4 - Varianten A-D mit demselben Random Forest             OFFEN
-  Jeder Lauf als Zeile in ergebnisse/experimente.csv.
+Etappe 4 - Varianten A-D mit demselben Random Forest          ERLEDIGT
+  NB 05 Abschnitt 2. Random Forest fest: 300 Baeume, min_samples_leaf 5,
+  max_features sqrt, class_weight balanced, random_state 42.
+  Validation 2025 immer mit echten Prognosen (wie im Betrieb).
+  Jeder Lauf als Zeile in ergebnisse/experimente.csv (keine Duplikate).
+                              F1 macro   Recall stark+   Precision stark+
+    Persistenz (Messlatte)      0.660        0.799            0.797
+    A ohne Zieltag-Wetter       0.665        0.799            0.776
+    B nur Messung               0.704        0.827            0.815
+    C Messung + Prognose 2024   0.697        0.844            0.813
+    D kuenstlicher Fehler       0.694        0.854            0.797
+    B-Obergrenze (Valid. gemessen, nicht erreichbar)  0.715
+  Pruefung bestanden: alle 4 schlagen die Persistenz.
+  Befund: Zieltag-Wetter ist der entscheidende Vorteil (A kaum besser als
+  Persistenz). Prognosefehler kosten nur ~0.01 F1. B/C/D liegen innerhalb
+  von 0.01 -> mit einem Validierungsjahr nicht unterscheidbar.
+  Pro Station unter Persistenz: Davos, Bern, Sion, Payerne.
 Etappe 5 - Feinschliff, danach einmal Test 2026                  OFFEN
