@@ -1,0 +1,86 @@
+UPDATE QQ_POLLEN: PHASE 2 - MODELL MIT WETTERPROGNOSEN
+Stand: 23.10.2026
+=============================================================================
+
+WORUM ES GEHT
+-----------------------------------------------------------------------------
+Bisher wurde das Modell mit dem GEMESSENEN Wetter des Zieltags trainiert und
+bewertet. Am Morgen der Vorhersage gibt es aber nur eine Wetterprognose.
+Phase 2 baut echte Prognosen ein und bewertet das Modell so, wie es im
+Betrieb laufen wuerde.
+
+
+WICHTIG VOR DEM AUSFUEHREN
+-----------------------------------------------------------------------------
+- Neuer Split: Train bis 2024, Validation 2025, Test 2026
+  (vorher Train bis 2023, Validation 2024, Test 2025-2026)
+- Neues Notebook 01b muss nach 01 laufen. Es laedt Prognosen von Open-Meteo
+  (Internet noetig, beim ersten Mal ca. 5-10 Minuten).
+- Reihenfolge jetzt:  01 -> 01b -> 02 -> 03 -> 04 -> 05
+- Test 2026 ist EINMAL gerechnet und eingefroren. Bitte am Modell nichts
+  mehr anpassen, sonst ist das Testergebnis nicht mehr unabhaengig.
+- Datenquellen jetzt: MeteoSchweiz UND Open-Meteo (beide CC BY 4.0).
+  Im Bericht beide nennen.
+
+
+ENDERGEBNIS (TEST 2026, MIT ECHTEN WETTERPROGNOSEN)
+-----------------------------------------------------------------------------
+                                   F1 macro   Recall stark+   Precision stark+
+  Persistenz "heute = gestern"       0.709        0.801            0.806
+  XGBoost Tiefe 5, gewichtet         0.751        0.902            0.777
+
+- Starke Tage: 90 % erkannt statt 80 %, nur 1 starker Tag als "keine"
+  vorhergesagt.
+- Preis: etwas mehr Fehlalarme (maessige Tage oefter als "stark").
+- Besser als die Persistenz an 9 von 15 Stationen; deutlich schlechter nur
+  La Chaux-de-Fonds.
+
+
+WAS GEMACHT WURDE (JE ETAPPE EIN COMMIT)
+-----------------------------------------------------------------------------
+1. Bewertung zuerst festgelegt
+   src/bewertung.py mit bewerte(y_true, y_pred, station): F1 macro, Recall
+   und Precision fuer starke Tage, gesamt und pro Station.
+   Messlatte Persistenz eingefroren in ergebnisse/messlatte_persistenz.csv.
+
+2. Prognosen geladen (Notebook 01b)
+   Open-Meteo, Prognose von 1 Tag vorher, Wettermodell ICON.
+   Tageswerte nach den Zeitfenstern von MeteoSchweiz (mit Stundenwerten
+   geprueft). Keine Luecken in der Saison, Temperatur ca. 0.6 Grad daneben.
+   Sonnenschein ist systematisch ca. 170 Minuten pro Tag zu hoch (stoert
+   das Modell aber nicht).
+
+3. Schalter in Notebook 03
+   WETTER_QUELLE = "messung" oder "prognose". Mit "messung" kommt
+   nachweislich exakt die alte Tabelle heraus (Pruefung fest eingebaut).
+
+4. Varianten verglichen
+   Gleicher Random Forest fuer alle, Validation 2025 mit Prognosen:
+     Persistenz                 F1 0.660
+     ohne Zieltag-Wetter        F1 0.665
+     nur Messung                F1 0.704
+     Messung + Prognose         F1 0.697
+     kuenstlicher Fehler        F1 0.694
+   Prognosefehler kosten nur ca. 0.01 F1.
+
+5. Feinschliff nur auf Validation, danach einmal Test
+   8 Experimente mit je einer Aenderung, Regel "nur uebernehmen ab +0.01 F1".
+   Gewaehlt: XGBoost Tiefe 5 (Validation F1 0.744).
+   Danach einmal Test 2026 (siehe Endergebnis oben).
+
+Alle Laeufe stehen in ergebnisse/experimente.csv.
+Details in qq_pollen/PROJEKTSTAND.txt (Abschnitt 8).
+
+
+NEUE UND GEAENDERTE DATEIEN
+-----------------------------------------------------------------------------
+neu:
+  qq_pollen/notebooks/01b_prognosen_laden.ipynb
+  qq_pollen/notebooks/05_modell_prognose.ipynb
+  qq_pollen/src/bewertung.py
+  qq_pollen/ergebnisse/   (Messlatte, Experimente, Testergebnis)
+geaendert:
+  qq_pollen/notebooks/03_features.ipynb   (neuer Split, Schalter Messung/Prognose)
+  qq_pollen/notebooks/04_modell.ipynb     (als "Phase 1" markiert)
+  ANLEITUNG.txt                           (neue Reihenfolge der Notebooks)
+  qq_pollen/PROJEKTSTAND.txt
