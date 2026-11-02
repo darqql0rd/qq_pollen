@@ -272,6 +272,10 @@ Feature-Tabelle Birke (features.parquet): 48'116 Zeilen, 51 Features.
 ENDERGEBNIS (Phase 2, Test 2026, mit Wetterprognosen): XGBoost Tiefe 5,
 gewichtet - F1 macro 0.751 (Persistenz 0.709), Recall stark+ 0.902 (0.801),
 Precision stark+ 0.777 (0.806). Details Abschnitt 8, Etappe 5.
+ENDERGEBNIS Phase 3 (Test 2026, alle 7 Arten, 02.11.2026): nach Kriterium
+bestanden Birke, Esche, Erle, Hasel; nicht bestanden Buche (knapp), Eiche,
+Graeser. Recall stark+ bei allen 7 Arten besser als Persistenz, Precision
+stark+ etwa gleich. Details Abschnitt 9.
 
 Messlatte Persistenz ("heute = gestern") ab Phase 2 - FEST, wird nie mehr
 angepasst (ergebnisse/messlatte_persistenz.csv, auch pro Station):
@@ -477,7 +481,8 @@ Umbau:
   - Ergebnisse der Birke nach ergebnisse/birke/ verschoben; NB 04/05 lesen
     features_birke*.parquet (unveraendert, Pruefungen bestanden).
 
-Stand pro Art (Validation 2025, mit Prognosen; Test 2026 wo freigegeben):
+Stand pro Art am 23.10.2026 (Validation 2025, altes Kriterium F1 macro;
+Testergebnisse aller Arten siehe "TEST 2026 ALLE ARTEN" weiter unten):
                 F1 Pers.  F1 Modell  Gewinn  Recall st+  Prec. st+  Test 2026 (Pers.)
   hasel          0.444     0.538    +0.093    0.767      0.495     -
   erle           0.555     0.627    +0.072    0.855      0.624     -
@@ -488,6 +493,7 @@ Stand pro Art (Validation 2025, mit Prognosen; Test 2026 wo freigegeben):
   graeser        0.463     0.554    +0.091    0.887      0.786     0.562 (0.714) NICHT bestanden
 Buche: Validation nicht bestanden. 2025 schwaches Buchenjahr (Mastjahre),
   kein einziger starker Tag -> ueber starke Tage keine Aussage. Test gesperrt.
+  (Am 02.11.2026 durch Validation ueber Jahre ersetzt, siehe unten.)
 Hasel: viele Fehlalarme (Precision stark+ 0.495), 2025 nur 2 sehr starke Tage.
 Graeser Test 2026 (freigegeben 23.10.2026): nach festgelegtem Kriterium F1
   macro NICHT bestanden. Ursache: nur 3 Tage "keine" im Test, Persistenz trifft
@@ -547,9 +553,42 @@ Eiche: Vorsprung kleiner als ein einzelner Tag, praktisch unentschieden.
   2023, weniger Nulltage) -> Modell sagt vermutlich zu oft "keine".
   Besser an 10/15 Stationen (deutlich schlechter: Bern, Genf, Payerne, Sion).
 
+TEST 2026 ALLE ARTEN (02.11.2026, einmalig, ergebnisse/<art>/test_2026.csv)
+  Freigegeben am 02.11.2026 nach Commit der Regel: hasel, erle, esche, eiche,
+  buche (TEST_FREIGEGEBEN in NB 06). Modell neu trainiert auf allen Jahren bis
+  2025 (gemessen), Test 2026 mit echten Prognosen als Zieltag-Wetter.
+                Kriterium     Pers.   Modell  Gewinn   Ergebnis
+  hasel         f1_macro_n20  0.510   0.540   +0.030   bestanden
+  erle          f1_macro_n20  0.528   0.592   +0.064   bestanden
+  esche         f1_macro_n20  0.613   0.661   +0.048   bestanden
+  birke         f1_macro      0.709   0.751   +0.043   bestanden (23.10.)
+  buche         f1_macro_n20  0.696   0.681   -0.015   NICHT bestanden
+  eiche         f1_macro_n20  0.682   0.587   -0.095   NICHT bestanden
+  graeser       f1_macro      0.714   0.562   -0.151   NICHT bestanden (23.10.)
+  Stark+ (Modell, in Klammern Persistenz):
+                Recall stark+   Precision stark+
+  hasel         0.730 (0.533)   0.536 (0.528)
+  erle          0.806 (0.619)   0.654 (0.623)
+  esche         0.906 (0.556)   0.558 (0.560)
+  birke         0.902 (0.801)   0.777 (0.806)
+  buche         0.833 (0.686)   0.654 (0.680)
+  eiche         0.903 (0.795)   0.780 (0.808)
+  graeser       0.884 (0.787)   0.799 (0.784)
+  Gezaehlte Stufen (n20) im Test: hasel, erle, eiche alle 5; esche, buche 0-3.
+Befund: Bei allen 7 Arten erkennt das Modell deutlich mehr starke Tage als
+  die Persistenz, bei etwa gleich vielen Fehlalarmen. Buche, Eiche und Graeser
+  verlieren den F1 macro in den tieferen Stufen (Graeser: nur "keine",
+  3 Tage). Ursache bei Eiche und Buche noch nicht angeschaut (Vermutung Eiche:
+  Stufe "keine" / Methodenwechsel 2023, wie in der Validation).
+  Kriterien werden NICHT nachtraeglich geaendert; am Modell wird nach dem
+  Test nichts mehr geaendert.
+
 Offen:
-  - Nach dem Commit: TEST_FREIGEGEBEN um hasel, erle, esche, eiche, buche
-    erweitern, NB 06 laufen lassen, Testergebnisse eintragen und committen
-  - Danach: Standorte ohne Messstation (Leave-one-station-out mit Nachbarstation)
+  - Optional, nur Analyse (kein Modell-Umbau): warum Eiche und Buche im Test
+    verlieren (F1 pro Stufe, pro Station)
+  - Standorte ohne Messstation (Leave-one-station-out mit Nachbarstation)
+  - Vorhersage 2 bis 5 Tage im Voraus (HORIZONT)
+  - Betrieb: Skript fuer den taeglichen Lauf (aktuelle MeteoSchweiz-Daten und
+    Prognose holen, Vorhersage ausgeben); bisher nur Notebooks
   - Spaeter (erst mit neuer Saison pruefbar): Eiche Jahre ab 2023 staerker
     gewichten; Buche Mastjahr-Feature (Pollensumme Vorjahr)
