@@ -1,5 +1,5 @@
 POLLENFLUG-VORHERSAGE SCHWEIZ - PROJEKTSTAND
-Stand: 23.10.2026
+Stand: 02.11.2026
 =============================================================================
 
 1. PROJEKTSTRUKTUR
@@ -38,10 +38,15 @@ Machine Learning 2/
       config.py                  POLLEN, SEASON, THRESHOLDS, LABELS, to_class()
                                  (gemeinsam fuer alle Notebooks)
       bewertung.py               bewerte(y_true, y_pred, station): einheitliche
-                                 Bewertung ab Phase 2 (gesamt + pro Station)
+                                 Bewertung ab Phase 2 (gesamt + pro Station);
+                                 mit min_tage=MIN_TAGE zusaetzlich f1_macro_n20
+                                 (Regel fuer fast leere Stufen, ab 02.11.2026)
     ergebnisse/                  Im Repo versioniert (anders als data/)
       <art>/                     pro Pollenart (birke, graeser, ...):
         messlatte_persistenz.csv   feste Messlatte Validation 2025 / Test 2026
+        messlatte_persistenz_n20.csv  dasselbe mit f1_macro_n20 (ab 02.11.2026,
+                                   nicht fuer birke/graeser)
+        validation_cv.csv          nur buche: Validation ueber Jahre 2009-2024
         experimente.csv            Protokoll der Laeufe auf Validation
         test_2026.csv              einmaliges Testergebnis
 
@@ -491,9 +496,60 @@ Graeser Test 2026 (freigegeben 23.10.2026): nach festgelegtem Kriterium F1
   stark+ 0.884 vs 0.787, Precision stark+ 0.799 vs 0.784, exakt 0.690 vs 0.641.
   Kriterium wird NICHT nachtraeglich geaendert; Ergebnis bleibt mit Erklaerung.
 Lehre: F1 macro ist bei fast leeren Stufen sehr unruhig. Umgang damit VOR der
-  Freigabe weiterer Tests entscheiden.
+  Freigabe weiterer Tests entscheiden (-> Regel vom 02.11.2026, unten).
+
+REGEL FUER FAST LEERE STUFEN (festgelegt 02.11.2026, vor weiteren Tests)
+  Kriterium f1_macro_n20: Im F1 macro zaehlen nur Stufen mit mindestens 20
+  echten Tagen (MIN_TAGE in src/bewertung.py).
+  - Gezaehlt werden die echten Tage (y_true), nicht die vorhergesagten.
+    Modell und Persistenz bekommen dieselben Stufen.
+  - Die Zeilen bleiben drin: Recall/Precision stark+ und Konfusionsmatrix
+    verwenden weiterhin alle Tage.
+  - Bleiben weniger als 3 Stufen uebrig: keine Aussage (NaN), gilt als nicht
+    bestanden.
+  - Begruendung N = 20: Bei 5 Stufen verschiebt ein einzelner Tag in einer
+    Stufe mit n Tagen den F1 macro um etwa 1/(5n), bei n = 20 also ~0.01
+    (gleiche Schwelle wie die Uebernahmeregel in NB 05).
+  - Gilt fuer alle Tests, die ab dem 02.11.2026 freigegeben werden. Birke und
+    Graeser bleiben beim alten Kriterium f1_macro (ALTES_KRITERIUM in NB 06),
+    ihre Tests waren schon gerechnet. Graeser bleibt "nicht bestanden".
+  - Pro Station: dieselbe Regel, aber nur berichten (meist NaN, zu wenige Tage).
+  - bewerte() ohne min_tage gibt genau dasselbe aus wie vorher, eingefrorene
+    Ergebnisse bleiben gueltig. Persistenz mit Regel in
+    ergebnisse/<art>/messlatte_persistenz_n20.csv eingefroren.
+
+BUCHE: VALIDATION UEBER MEHRERE JAHRE (festgelegt 02.11.2026, vor Blick auf Test)
+  Grund: Mastjahre. Starke Tage im Training z. B. 2016: 123, 2017: 0,
+  2018: 48, 2019: 0, 2020: 140, 2021: 0, 2022: 0, 2023: 35, 2024: 0; seit
+  1990 ein Drittel der Jahre ohne starken Tag. 2025 ohne starken Tag ->
+  Validation 2025 ohne Aussage (zur Info alter F1 0.631, Persistenz 0.681).
+  Vorgehen (NB 06, VALIDATION_CV / zeit_cv / cv_entscheid): trainiere bis
+  t-1, pruefe auf t, t = 2009..2024, gemessenes Wetter (kostet laut Phase 2
+  nur ~0.01 F1). Kriterium: Mittel f1_macro_n20 ueber die Jahre mit Aussage
+  hoeher als Persistenz, mindestens 3 solche Jahre. Laufzeit ca. 3 Min.
+  Ergebnis (ergebnisse/buche/validation_cv.csv): 8 Jahre mit Aussage
+  (2009, 2011, 2013, 2014, 2016, 2018, 2020, 2023), Modell 0.615,
+  Persistenz 0.575, besser in 6 von 8 Jahren -> bestanden.
+  In den 8 schwachen Jahren kein einziger Tag als "stark" vorhergesagt.
+  Recall stark+ gemischt (2009 deutlich unter Persistenz).
+
+Validation 2025 nach Kriterium (alle bestanden):
+                Kriterium        Persistenz  Modell  Gewinn
+  hasel         f1_macro_n20       0.555     0.672   +0.117
+  erle          f1_macro_n20       0.626     0.701   +0.075
+  esche         f1_macro_n20       0.652     0.667   +0.015
+  eiche         f1_macro_n20       0.598     0.601   +0.003
+  buche         CV 2009-2024       0.575     0.615   +0.040
+Eiche: Vorsprung kleiner als ein einzelner Tag, praktisch unentschieden.
+  Modell aber in allen Stufen ausser "keine" besser (stark 0.600 vs 0.453),
+  Recall stark+ 0.753 vs 0.529, Precision stark+ 0.604 vs 0.523.
+  "keine": Training 34 % der Tage, Validation 2025 nur 8 % (Methodenwechsel
+  2023, weniger Nulltage) -> Modell sagt vermutlich zu oft "keine".
+  Besser an 10/15 Stationen (deutlich schlechter: Bern, Genf, Payerne, Sion).
 
 Offen:
-  - Regel fuer fast leere Stufen festlegen, dann Tests fuer hasel, erle, esche, eiche
-  - Buche: Umgang mit Mastjahren klaeren (Test gesperrt)
+  - Nach dem Commit: TEST_FREIGEGEBEN um hasel, erle, esche, eiche, buche
+    erweitern, NB 06 laufen lassen, Testergebnisse eintragen und committen
   - Danach: Standorte ohne Messstation (Leave-one-station-out mit Nachbarstation)
+  - Spaeter (erst mit neuer Saison pruefbar): Eiche Jahre ab 2023 staerker
+    gewichten; Buche Mastjahr-Feature (Pollensumme Vorjahr)
