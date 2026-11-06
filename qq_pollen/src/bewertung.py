@@ -56,7 +56,8 @@ def _kennzahlen(wahr: pd.Series, pred: pd.Series, min_tage=None) -> dict:
     }
     if min_tage is not None:
         k[f"f1_macro_n{min_tage}"] = f1_macro_regel(wahr, pred, min_tage)
-        k[f"stufen_n{min_tage}"] = ",".join(map(str, gueltige_stufen(wahr, min_tage)))
+        k[f"stufen_n{min_tage}"] = ",".join(
+            map(str, gueltige_stufen(wahr, min_tage))) or np.nan  # leer -> NaN, wie nach dem Einlesen der CSV
     return k
 
 
