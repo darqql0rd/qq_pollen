@@ -1,5 +1,5 @@
 POLLENFLUG-VORHERSAGE SCHWEIZ - PROJEKTSTAND
-Stand: 02.11.2026
+Stand: 13.11.2026
 =============================================================================
 
 1. PROJEKTSTRUKTUR
@@ -16,13 +16,22 @@ Machine Learning 2/
       04_modell.ipynb            Phase 1: Kreuzvalidierung, RF, XGBoost (gemessenes Wetter)
       05_modell_prognose.ipynb   Phase 2: Modell mit Wetterprognosen (ab 23.10.2026)
       06_alle_arten.ipynb        Phase 3: gleiche Methode fuer alle Pollenarten
+      07_ohne_station.ipynb      Phase 4: Orte ohne Pollenstation (Leave-one-station-out)
+      08_pruefe_daten.ipynb      Taeglicher Lauf: sind die Daten am Morgen da?
     features_bauen.py            Baut die Feature-Tabellen fuer mehrere Arten (NB 03)
+    modelle_trainieren.py        Endgueltige Modelle trainieren und speichern (Abschnitt 11)
+    tageslauf.py                 Taeglicher Lauf: Vorhersage fuer heute (Abschnitt 11)
+    .gitignore                   vorhersagen/ und data/raw/laufend/ nicht ins Git
+    modelle/                     <art>.json (XGBoost) + info.json
+    vorhersagen/                 Ausgaben des Tageslaufs (<datum>.csv), nicht im Git
     data/
       raw/pollen/                30 CSVs Pollen (15 Stationen x historical/recent)
       raw/wetter/                30 CSVs Wetter (15 Stationen x historical/recent)
       raw/meta/                  Metadaten (Stationen, Parameter)
       raw/prognose/              Stuendliche Prognosen von Open-Meteo (NB 01b)
       raw/wetter_stunden/        Stundenwerte Zuerich, Kontrolle der Tagesfenster
+      raw/pruefung/              Downloads von NB 08
+      raw/laufend/<datum>/       Downloads des Tageslaufs, nicht im Git
       processed/
         pollen_wetter_daily.parquet  Pollen + Wetter, Tage mit Pollenmessung (NB 01)
         wetter_daily.parquet         Volle Wetterreihe inkl. gdd_cum (NB 01)
@@ -32,6 +41,7 @@ Machine Learning 2/
                                      z. B. features_birke.parquet
         features_<art>_prognose.parquet  Dasselbe, Zieltag-Wetter aus Prognose
         features_referenz_messung.parquet  Birke, Stand nach Etappe 1 (Pruefung NB 03)
+        medianwerte_<art>.parquet    Auffuellwerte Wetter (Trainingsjahre), fuer den Tageslauf
         laeufe/                      Ausgefuehrte NB-03-Laeufe von features_bauen.py
         cv_cache/                    Zwischenspeicher Vorhersagen der Kreuzvalidierung (NB 04)
     src/
@@ -41,12 +51,17 @@ Machine Learning 2/
                                  Bewertung ab Phase 2 (gesamt + pro Station);
                                  mit min_tage=MIN_TAGE zusaetzlich f1_macro_n20
                                  (Regel fuer fast leere Stufen, ab 02.11.2026)
+      features.py                Merkmale wie NB 03 als Funktionen (ab 06.11.2026),
+                                 von NB 03 und vom Tageslauf verwendet
+      prognose.py                Open-Meteo: Stunden -> Tageswerte, Prognose fuer heute
+      laufend.py                 Laufende Daten MeteoSchweiz fuer den Tageslauf
     ergebnisse/                  Im Repo versioniert (anders als data/)
       <art>/                     pro Pollenart (birke, graeser, ...):
         messlatte_persistenz.csv   feste Messlatte Validation 2025 / Test 2026
         messlatte_persistenz_n20.csv  dasselbe mit f1_macro_n20 (ab 02.11.2026,
                                    nicht fuer birke/graeser)
         validation_cv.csv          nur buche: Validation ueber Jahre 2009-2024
+        ohne_station.csv           NB 07: Orte ohne Pollenstation, 2025+2026
         experimente.csv            Protokoll der Laeufe auf Validation
         test_2026.csv              einmaliges Testergebnis
 
@@ -66,6 +81,11 @@ MeteoSchweiz Open Data (OGD), Lizenz CC BY 4.0 -> Quelle "MeteoSchweiz" angeben.
   Pollen:  https://data.geo.admin.ch/ch.meteoschweiz.ogd-pollen/
   Wetter:  https://data.geo.admin.ch/ch.meteoschweiz.ogd-smn/
   Doku:    https://opendatadocs.meteoswiss.ch/
+  Pro Station: Tageswerte (d) und Stundenwerte (h), je "historical" (bis Ende
+  Vorjahr), "recent" (laufendes Jahr bis gestern) und bei Stunden "now"
+  (heute, stuendlich nachgefuehrt). Details zum Tageslauf: Abschnitt 11.
+Wetterprognosen: Open-Meteo Previous Runs API, Modell icon_seamless
+  (https://previous-runs-api.open-meteo.com), siehe Abschnitt 8 und 11.
 
 Jede Pollenstation ist der naechstgelegenen Wetterstation zugeordnet:
   PBE Bern -> BER Bern/Zollikofen      PLS Lausanne -> PUY Pully
@@ -183,6 +203,8 @@ Zelle 7 - Speichern
 
 5. NOTEBOOK 03_features.ipynb - WAS JEDER ABSCHNITT MACHT
 -----------------------------------------------------------------------------
+Seit 06.11.2026 steckt die Logik in src/features.py (Abschnitt 11, Schritt 2);
+NB 03 ruft die Funktionen auf. Die Beschreibung unten gilt unveraendert.
 Vorhersage-Situation: Am Morgen von Tag D wird die Stufe fuer Tag D
 vorhergesagt. Der Pollenwert eines Tages deckt 6 UTC bis 6 UTC des Folgetags
 ab und liegt erst am naechsten Morgen vor. Bekannt sind also die Pollenwerte
@@ -190,8 +212,10 @@ bis D-1. Das Wetter von Tag D kommt im Betrieb aus der Wetterprognose; im
 Training wird dafuer das gemessene Wetter verwendet (etwas zu optimistisch).
 
 0. Laden & Einstellungen
-   ART = "birke", HORIZONT = 1 (Pollenwerte bis gestern bekannt),
-   LAGS = [1, 2, 3], TRAIN_BIS = 2023, VALID_JAHRE = [2024].
+   ART = "birke" (Schalter, auch Umgebungsvariable), WETTER_QUELLE
+   ("messung"/"prognose"). Aus src/features.py: HORIZONT = 1 (Pollenwerte
+   bis gestern bekannt), LAGS = [1, 2, 3], TRAIN_BIS = 2024,
+   VALID_JAHRE = [2025].
    SEASON und THRESHOLDS aus src/config.py. Windrichtung wird weggelassen.
    Laedt wetter_daily.parquet (volle Wetterreihe) und von
    pollen_wetter_daily.parquet nur die Zielart.
@@ -232,7 +256,8 @@ Training wird dafuer das gemessene Wetter verwendet (etwas zu optimistisch).
    Stichprobe der Vortageswerte, Messlatte Persistenz.
 
 7. Speichern
-   data/processed/features.parquet (ziel_stufe bleibt geordnete Kategorie)
+   data/processed/features_<art>.parquet bzw. features_<art>_prognose.parquet
+   (ziel_stufe bleibt geordnete Kategorie) und medianwerte_<art>.parquet.
 
 
 6. WAS WIR BEREITS HABEN (ERGEBNISSE)
@@ -276,6 +301,13 @@ ENDERGEBNIS Phase 3 (Test 2026, alle 7 Arten, 02.11.2026): nach Kriterium
 bestanden Birke, Esche, Erle, Hasel; nicht bestanden Buche (knapp), Eiche,
 Graeser. Recall stark+ bei allen 7 Arten besser als Persistenz, Precision
 stark+ etwa gleich. Details Abschnitt 9.
+ERGEBNIS Phase 4 (Orte ohne Pollenstation, 2025+2026, 02.11.2026): besser als
+die Persistenz des Nachbarn bei Birke, Erle, Graeser, Hasel; schlechter bei
+Esche, Eiche, Buche (Verlust fast nur in Stufe "keine"). Recall stark+ bei
+allen 7 Arten besser. Details Abschnitt 10.
+TAEGLICHER LAUF (13.11.2026): tageslauf.py laeuft live mit laufenden Daten
+von MeteoSchweiz und Prognose von Open-Meteo, alle 15 Stationen x 7 Arten.
+Details Abschnitt 11. Erkenntnisse und Schwierigkeiten: Abschnitt 12.
 
 Messlatte Persistenz ("heute = gestern") ab Phase 2 - FEST, wird nie mehr
 angepasst (ergebnisse/messlatte_persistenz.csv, auch pro Station):
@@ -335,8 +367,8 @@ Gegenprobe ohne Zieltag-Wetter (5e, gdd_cum durch Stand von gestern ersetzt):
 Offen in 04: evtl. Davos verbessern, Pruefung mit echten Wetterprognosen,
 am Schluss einmal Test.
 
-Tabelle laden:
-  df = pd.read_parquet("../data/processed/features.parquet")
+Tabelle laden (heute features_birke.parquet, damals features.parquet):
+  df = pd.read_parquet("../data/processed/features_birke.parquet")
   KEINE_FEATURES = ["station", "date", "year", "split", "baseline_klasse",
                     "ziel_wert", "ziel_log", "ziel_stufe", "ziel_klasse"]
   FEATURES = [c for c in df.columns if c not in KEINE_FEATURES]
@@ -349,7 +381,8 @@ Tabelle laden:
   3. Bewerten mit F1 macro und Recall fuer stark/sehr stark, zusaetzlich
      pro Station. Feature Importance anschauen.
 
-Danach:
+Danach (Plan vom 16.10.2026; umgesetzt in Phase 3 und 4, HORIZONT bewusst
+weggelassen):
   - Gleiche Pipeline fuer die anderen Pollenarten (ART in 03 aendern).
     Vorher: Dateinamen mit Art (features_{ART}.parquet in 03 und 04),
     sonst ueberschreibt jeder Lauf die Birken-Tabelle. Als zweite Art
@@ -551,6 +584,8 @@ Eiche: Vorsprung kleiner als ein einzelner Tag, praktisch unentschieden.
   Recall stark+ 0.753 vs 0.529, Precision stark+ 0.604 vs 0.523.
   "keine": Training 34 % der Tage, Validation 2025 nur 8 % (Methodenwechsel
   2023, weniger Nulltage) -> Modell sagt vermutlich zu oft "keine".
+  (Korrektur 02.11.: in NB 07 nachgerechnet sagt das Modell "keine" bei
+  Eiche und Esche eher zu SELTEN voraus, siehe Abschnitt 10.)
   Besser an 10/15 Stationen (deutlich schlechter: Bern, Genf, Payerne, Sion).
 
 TEST 2026 ALLE ARTEN (02.11.2026, einmalig, ergebnisse/<art>/test_2026.csv)
@@ -578,17 +613,285 @@ TEST 2026 ALLE ARTEN (02.11.2026, einmalig, ergebnisse/<art>/test_2026.csv)
 Befund: Bei allen 7 Arten erkennt das Modell deutlich mehr starke Tage als
   die Persistenz, bei etwa gleich vielen Fehlalarmen. Buche, Eiche und Graeser
   verlieren den F1 macro in den tieferen Stufen (Graeser: nur "keine",
-  3 Tage). Ursache bei Eiche und Buche noch nicht angeschaut (Vermutung Eiche:
-  Stufe "keine" / Methodenwechsel 2023, wie in der Validation).
+  3 Tage). Ursache bei Eiche und Buche im Test nicht im Detail angeschaut;
+  in NB 07 liegt der Verlust bei Eiche/Esche fast nur in "keine" (Abschnitt 10).
   Kriterien werden NICHT nachtraeglich geaendert; am Modell wird nach dem
   Test nichts mehr geaendert.
 
-Offen:
-  - Optional, nur Analyse (kein Modell-Umbau): warum Eiche und Buche im Test
-    verlieren (F1 pro Stufe, pro Station)
-  - Standorte ohne Messstation (Leave-one-station-out mit Nachbarstation)
-  - Vorhersage 2 bis 5 Tage im Voraus (HORIZONT)
-  - Betrieb: Skript fuer den taeglichen Lauf (aktuelle MeteoSchweiz-Daten und
-    Prognose holen, Vorhersage ausgeben); bisher nur Notebooks
-  - Spaeter (erst mit neuer Saison pruefbar): Eiche Jahre ab 2023 staerker
-    gewichten; Buche Mastjahr-Feature (Pollensumme Vorjahr)
+Offen: siehe Abschnitt 13.
+
+
+10. PHASE 4: ORTE OHNE POLLENSTATION - 07_ohne_station.ipynb (02.11.2026)
+-----------------------------------------------------------------------------
+Frage: Wie gut ist die Vorhersage an einem Ort, an dem keine Pollen gemessen
+werden, aber das Wetter bekannt ist?
+
+Festgelegt am 02.11.2026 vor dem ersten Lauf (auch im Kopf von NB 07):
+  1. Eingabe: Wetter und Lage (lat, lon, hoehe) der eigenen Station, aber
+     Pollen der Vortage (<art>_lag1..3, <art>_m7, baseline_klasse) vom
+     Nachbarn am selben Datum.
+  2. Nachbar: naechste Pollenstation (Luftlinie) mit hoechstens 300 m
+     Hoehenunterschied (MAX_HOEHENDIFF), sonst die naechste ueberhaupt.
+     Fehlt beim Nachbarn ein Tag, springt die naechste in derselben
+     Reihenfolge ein. Nur nach Distanz haette Buchs die Pollen von Davos
+     bekommen (1145 m hoeher). Ohne passenden Nachbarn bleiben:
+     PCF -> PNE (547 m tiefer), PDS -> PBU (1145 m tiefer). Uebrige erste
+     Nachbarn: PBE->PNE, PBS->PBE, PBU->PMU, PGE->PLS, PLO<->PLU, PLS->PPY,
+     PLZ<->PZH, PMU->PBU, PNE<->PPY, PSN->PLS.
+  3. Training: fuer Station s auf den 14 anderen (bis 2024, gemessenes
+     Wetter), ebenfalls mit Nachbar-Pollen; Nachbarn dabei OHNE s bestimmt
+     (sonst steckt die Pollenreihe von s doch im Training). Modell und
+     Einstellungen wie NB 06, kein Tuning. Ca. 2 % der Trainingszeilen ohne
+     Nachbarwert fallen weg.
+  4. Bewertung: Saisons 2025 + 2026 zusammen, echte Wetterprognosen. Beide
+     Jahre schon angeschaut (NB 05/06), vertretbar, weil nichts angepasst
+     wird. Messlatte: Persistenz des Nachbarn. Zum Vergleich: normales Modell
+     mit eigener Station (Obergrenze, Training bis 2024) und Persistenz der
+     eigenen Station. Kriterium wie NB 06.
+Laufzeit: Birke ca. 5 Min., alle Arten ca. 30 Min.
+
+Ergebnis (ergebnisse/<art>/ohne_station.csv):
+                Kriterium     Pers.N.  ohne St.  Gewinn  Obergr.  Stationen besser
+  hasel         f1_macro_n20  0.376    0.434    +0.058   0.610    11/15
+  erle          f1_macro_n20  0.457    0.534    +0.078   0.622    12/15
+  esche         f1_macro_n20  0.545    0.496    -0.050   0.658     4/15
+  birke         f1_macro      0.566    0.648    +0.082   0.757    14/15
+  buche         f1_macro_n20  0.632    0.440    -0.192   0.661     1/15
+  eiche         f1_macro_n20  0.510    0.413    -0.097   0.595     3/15
+  graeser       f1_macro      0.348    0.426    +0.078   0.603    12/15
+  Stark+ (ohne Station, in Klammern Persistenz des Nachbarn):
+                Recall stark+   Precision stark+
+  hasel         0.659 (0.319)   0.383 (0.320)
+  erle          0.706 (0.523)   0.569 (0.507)
+  esche         0.798 (0.658)   0.662 (0.615)
+  birke         0.790 (0.693)   0.734 (0.681)
+  buche         0.794 (0.667)   0.547 (0.571)
+  eiche         0.704 (0.593)   0.635 (0.559)
+  graeser       0.847 (0.686)   0.673 (0.621)
+Birke pro Station: einzige Ausnahme Locarno (-0.10), Nachbar Lugano 23 km,
+  fast gleicher Verlauf. Davos nur +0.03 (auch die Obergrenze ist dort schwach).
+  La Chaux-de-Fonds und Davos trotz unpassendem Nachbarn ordentlich: das
+  Modell rechnet die Nachbarwerte offenbar ueber Hoehe und Wetter um.
+Diagnose Esche/Eiche (nachgerechnet, nur Analyse): Verlust fast nur in Stufe
+  "keine". Das Modell sagt "keine" zu SELTEN voraus:
+                Tage keine  vorhergesagt  F1 keine Modell (Pers.N.)  F1 stark
+  esche           204          80            0.39 (0.73)             0.55 (0.46)
+  eiche           268         101            0.20 (0.78)             0.45 (0.34)
+  Nulltage vor/nach der Bluete sind regional gleichzeitig, darum trifft die
+  Persistenz des Nachbarn sie gut. Moegliche Ursache (nicht geprueft):
+  Anteil "keine" im Training bis 2022 36 %, 2023-24 nur 11-12 %
+  (Methodenwechsel). Die fruehere Vermutung "Eiche sagt zu oft keine"
+  (Abschnitt 9, Validation) ist damit eher widerlegt. Buche nicht nach
+  Stufen nachgerechnet.
+Befund: Fuer "wird es ein starker Tag?" ist das Modell auch ohne eigene
+  Pollenmessung bei allen 7 Arten nuetzlich. Fuer die genaue Stufe nur bei
+  Birke, Erle, Hasel, Graeser. Die eigene Messung bringt viel (Birke 0.65
+  ohne vs. 0.76 mit eigener Station). Nachbarregel wird NICHT nachtraeglich
+  angepasst.
+
+
+11. TAEGLICHER LAUF (06.11. - 13.11.2026)
+-----------------------------------------------------------------------------
+Ziel: Jeden Morgen automatisch die Stufe fuer heute, 7 Arten x 15 Stationen,
+mit denselben Merkmalen und Modellen wie im Test.
+
+Schritt 1 - Datenverfuegbarkeit pruefen (NB 08_pruefe_daten.ipynb, 06.11.)
+  Frage: Ist der Pollenwert von gestern am Morgen schon da?
+  - d_recent (Tageswerte Pollen und Wetter) wird einmal pro Nacht um ca.
+    03 UTC aktualisiert. Pollen darin am Morgen von D nur bis D-2 (der Wert
+    von D-1 ist erst um 06 UTC komplett). Wetter von D-1 ist da.
+  - d_now gibt es nicht. Der Server antwortet bei fehlenden Dateien mit 403,
+    nicht mit 404.
+  - h_recent reicht bis D-1 23:00 UTC, h_now enthaelt die Stunden ab D 00:00
+    und wird stuendlich nachgefuehrt (ca. 30-45 Min. nach der vollen Stunde).
+  - Zeitstempel der Stundenwerte = ENDE der Stunde. Tageswert von Tag t =
+    Mittel der 24 Stundenwerte mit Zeitstempel t 07:00 bis t+1 06:00 UTC.
+    Pruefung gegen d_recent (1488 Station-Art-Tage mit Pollen > 0): mit
+    "Ende" 99.8 % auf +-1 No/m3 (mittlere Abw. 0.26, Rest Rundung), mit
+    "Anfang" nur 70 %.
+  - Pollenmonitore messen auch im November (Werte nahe 0).
+  -> Pollen bis D-2 aus d_recent, Pollen D-1 aus h_recent + h_now, Wetter
+     bis D-1 aus d_recent. Start 9 Uhr Ortszeit.
+
+Schritt 2 - Merkmale aus NB 03 nach src/features.py ausgelagert (06.11.)
+  Grund: Training und Betrieb muessen garantiert dieselben Merkmale rechnen.
+  Funktionen: roh_kalender(wetter, pollen, art, bis), medianwerte(roh),
+  fuelle_wetter, baue_kalender(..., prognose, bis), trainings_tabelle,
+  merkmal_liste. Konstanten HORIZONT, LAGS, TRAIN_BIS, VALID_JAHRE, WETTER
+  nur noch dort. NB 03 ruft die Funktionen auf und speichert zusaetzlich
+  medianwerte_<art>.parquet (Auffuellwerte fuer den Betrieb).
+  Neu fuer den Betrieb: bis=heute verlaengert den Kalender; im Prognose-Modus
+  ist gdd_cum an Tagen ohne Wettermessung = Stand von gestern (1. Januar: 0)
+  + Beitrag der Prognose.
+  Pruefungen: alle 14 Feature-Tabellen gleich (lokal exakt; NB 06 danach
+  ueberall "unveraendert", Kontrolle gegen NB 05 bestanden). Simulation
+  "Daten am Tag abgeschnitten" an 11 Tagen, alle Arten: Merkmale fuer heute
+  gleich wie in der Prognose-Tabelle (< 1e-12).
+
+Schritt 3 - modelle_trainieren.py (13.11.)
+  Pro Art XGBoost mit den Einstellungen aus NB 06 auf allen gemessenen Jahren
+  1969-2026 -> modelle/<art>.json, dazu modelle/info.json (Merkmale,
+  Einstellungen, Trainingsjahre, Paketversionen).
+  Kontrolle vor dem Speichern: Training bis 2025 + Test 2026 muss
+  ergebnisse/<art>/test_2026.csv exakt treffen -> bei allen 7 Arten "wie
+  NB 06". Geladenes Modell sagt dasselbe vorher wie das trainierte.
+  Aufruf: ..\.venv\Scripts\python.exe modelle_trainieren.py [arten]
+
+Schritt 4 - tageslauf.py (13.11.)
+  src/prognose.py: tageswerte() aus NB 01b (reproduziert prognose_daily
+    exakt); hole_prognose_tag(): Previous-Runs-API, *_previous_day1 wie im
+    Training (Lauf von gestern), fehlende Stunden aus dem neuesten Lauf.
+    13.11.: Anteil neuester Lauf 0.0, also genau wie im Training.
+  src/laufend.py: laedt d_recent, h_recent, h_now nach
+    data/raw/laufend/<datum>/. Gestern braucht 24/24 Stunden (--min-stunden).
+    Fehlende Tage der letzten 10 Tage werden aus Stundenwerten nachgetragen;
+    aeltere Tage ab 12 Stunden als "geschaetzt" (MIN_STUNDEN_AELTER).
+    gdd/gdd_cum wie NB 01, Zusammenfuehren mit den gespeicherten Reihen.
+    Kontrolle mit echten Dateien (Bern): Pollen, Wetter und gdd_cum
+    identisch mit den gespeicherten Daten.
+  tageslauf.py: live (heute) oder --datum JJJJ-MM-TT (Rueckblick: nur
+    gespeicherte Daten und archivierte Prognose, mit Vergleich zur Messung);
+    --saison-ignorieren zum Testen ausserhalb der Saison.
+    Ausgabe vorhersagen/<datum>.csv (stufe, klasse, p_stufe, p_stark_plus,
+    Hinweis bei fehlenden Merkmalen) und Tabelle Station x Art im Terminal.
+  Aufrufe im Ordner qq_pollen:
+    ..\.venv\Scripts\python.exe tageslauf.py
+    ..\.venv\Scripts\python.exe tageslauf.py --saison-ignorieren
+    ..\.venv\Scripts\python.exe tageslauf.py --datum 2026-04-15
+  Tests lokal 13.11.:
+    Rueckblick 15.04.2026: 30/40 Station-Art-Paare richtig (in-sample, da die
+      Modelle bis 2026 trainiert sind - nur technischer Test). 5 Stationen
+      ohne Vorhersage, weil an den Vortagen echte Messluecken bestehen.
+    Live 13.11.2026: alle 15 Stationen 24/24 Stunden fuer gestern, Wetter bis
+      gestern, Vorhersage fuer alle 7 Arten. Im November ohne Aussagekraft
+      (Modelle kennen nur die Saisonmonate).
+    Messluecken bei MeteoSchweiz sind haeufig: in den 10 Tagen vor dem
+      13.11. fehlten Tageswerte in Genf (11.11., 16/24 Std.), Basel (04.11.
+      18/24, 06.11. 20/24) und Locarno (05.11. 20/24). Ohne Nachtragen haette
+      Genf keine Vorhersage bekommen.
+  .gitignore (in qq_pollen): vorhersagen/ und data/raw/laufend/ nicht ins Git.
+
+
+12. ERKENNTNISSE UND SCHWIERIGKEITEN (FUER DEN BERICHT)
+-----------------------------------------------------------------------------
+Daten und Zeitpunkte
+  - Der Pollen-Tageswert deckt 6 UTC bis 6 UTC des Folgetags ab. Am Morgen
+    von D sind darum nur Pollen bis D-1 bekannt (HORIZONT = 1). Wer das
+    uebersieht, trainiert mit Information, die es im Betrieb nicht gibt.
+  - shift(1) ist nur "gestern", wenn der Kalender lueckenlos ist. Darum ein
+    vollstaendiger Tageskalender pro Station vor allen Lags (NB 03).
+  - Die Waermesumme gdd_cum muss auf der vollen Wetterreihe gerechnet werden:
+    27 % der Station-Jahre bis 2022 beginnen mit der Pollenmessung erst nach
+    dem 1. Februar.
+  - Methodenwechsel 2023 (manuelle Zaehlung -> automatische Messgeraete):
+    deutlich weniger Nulltage (Esche 35 -> 13 %, Eiche 26 -> 14 %, Graeser
+    6 -> 0 %). Die Stufe "keine" bedeutet vorher und nachher nicht ganz
+    dasselbe. Spuerbar bei Eiche, Esche, Buche und Graesern (Abschnitte 9, 10).
+  - Sehr schiefe Verteilung (an ~80 % der Tage 0 Birkenpollen) und seltene
+    starke Tage -> Klassengewichte, Bewertung mit F1 macro und Recall/
+    Precision fuer stark+ statt Accuracy.
+
+Wetter am Zieltag: Messung vs. Prognose (wichtigste Lehre)
+  - Phase 1 trainierte UND bewertete mit dem gemessenen Wetter des Zieltags.
+    Das ist zu optimistisch: am Morgen gibt es nur eine Prognose. Die
+    Gegenprobe ohne Zieltag-Wetter zeigte, wie viel dieses Wetter ausmacht
+    (F1 0.673 -> 0.616).
+  - Phase 2 hat das sauber nachgeholt: archivierte Prognosen, die damals
+    wirklich verfuegbar waren (Open-Meteo Previous Runs, previous_day1).
+    Die Historical-Forecast-API ist ungeeignet (setzt die ersten Stunden
+    jedes Laufs zusammen, fast eine Messung). MeteoSchweiz ICON-CH ist erst
+    ab Juli 2025 im Archiv. Prognosen gibt es erst ab 19.01.2024 -> Split
+    geaendert (Train bis 2024, Validation 2025, Test 2026).
+  - Ergebnis: Das Zieltag-Wetter ist der entscheidende Vorteil gegenueber
+    der Persistenz, die Prognosefehler kosten aber nur ~0.01 F1. Training
+    mit Messung (Variante B) reicht; Training mit Prognose oder kuenstlichem
+    Fehler (C, D) brachte nichts Messbares.
+  - Sonnenschein-Prognose systematisch zu hoch (+170 min/Tag).
+
+Bewertung und Disziplin
+  - Persistenz ("heute = gestern") ist eine starke Messlatte (Korrelation
+    heute/gestern bei Birke 0.86). Sie wurde pro Art eingefroren.
+  - Ein einziges Validierungsjahr ist unsicher. Darum: Einstellungen aus
+    Phase 1 mit 6 Pruefjahren abgestuetzt, Uebernahmeregel (+0.01 F1),
+    Test pro Art nur einmal, Kriterien vor dem Test festgelegt und nicht
+    nachtraeglich geaendert (auch nicht, als Graeser knapp scheiterte).
+  - F1 macro ist bei fast leeren Stufen instabil: Graeser-Test scheiterte nur
+    an 3 Tagen "keine". Daraus die Regel f1_macro_n20 (Stufen < 20 Tage
+    zaehlen nicht), festgelegt vor den weiteren Tests, nicht rueckwirkend.
+  - Buche hat Mastjahre: 2025 ohne einen starken Tag -> eine Saison sagt
+    nichts. Validation ueber 16 Jahre statt ueber 2025.
+  - Vermutungen pruefen: Die Annahme, das Modell sage bei der Eiche zu oft
+    "keine", war falsch - es sagt "keine" zu selten (Abschnitt 10).
+  - Bestwert aus mehreren Versuchen ist optimistisch (0.744 aus 8 Laeufen).
+
+Gesamtbild der Ergebnisse
+  - Bei allen 7 Arten erkennt das Modell deutlich mehr starke Tage als die
+    Persistenz (Recall stark+), bei etwa gleicher Precision. Im F1 macro
+    schlaegt es die Persistenz bei Birke, Esche, Erle, Hasel; bei Buche,
+    Eiche, Graeser verliert es vor allem in der Stufe "keine".
+  - Ohne eigene Pollenmessung (Nachbarstation) bleibt der Vorteil bei
+    starken Tagen, die genaue Stufe wird deutlich unsicherer.
+  - Schwache Stationen: Davos, Sion (wenig Daten), La Chaux-de-Fonds.
+
+Betrieb und Technik
+  - Training und Betrieb mussten dieselbe Merkmalslogik nutzen -> NB 03 nach
+    src/features.py ausgelagert und mit exakten Vergleichen abgesichert.
+  - Laufende Daten verhalten sich anders als das Archiv: d_recent hinkt
+    einen Tag nach, Stundenwerte mit Zeitstempel am Ende der Stunde,
+    fehlende Dateien als 403, Messluecken einzelner Tage kommen oft vor.
+  - Ergebnisse sind nicht ueberall bitgenau reproduzierbar: andere
+    XGBoost-Version (Test-F1 0.756 statt 0.751) und Linux vs. Windows (letzte
+    Stelle von sin()). Exakte Kontrollen darum immer auf dem eigenen PC.
+  - pandas 3: astype(str) laesst NaN als fehlend stehen -> Vergleich NaN mit
+    NaN schlug fehl, die Buche wurde bei jedem Lauf doppelt protokolliert
+    (behoben mit map(str)). Ebenso leerer Text vs. NaN beim Einlesen einer
+    CSV (stufen_n20, behoben).
+  - Arbeitsweise: In PyCharm geoeffnete Dateien wurden mehrmals von aussen
+    geaendert und beim Speichern wieder ueberschrieben (u. a. dieser
+    Projektstand). Dateien vor Aenderungen von aussen schliessen.
+
+
+13. OFFEN UND AUSBLICK
+-----------------------------------------------------------------------------
+Abgabe: Dezember 2026.
+
+Vor der Abgabe:
+  - Bericht schreiben (Basis: dieser Projektstand, ergebnisse/).
+
+Spaeter / Ausblick:
+  - Erster echter Tageslauf in der Saison (Hasel, Januar/Februar 2027) und ein
+    paar Tage Vorhersage mit der Messung des Folgetags vergleichen. Bisher
+    nur im November live gelaufen (Pollen nahe 0).
+  - Windows-Aufgabenplanung: tageslauf.py jeden Morgen um 9 Uhr.
+  - Lesbare Ausgabe (z. B. farbige HTML-Tabelle).
+  - Optional, nur Analyse: Stufe "keine" bei Eiche, Buche, Esche genauer.
+  - Vorhersage 2 bis 5 Tage im Voraus (HORIZONT), bewusst weggelassen.
+  - Eiche: Jahre ab 2023 staerker gewichten; Buche: Mastjahr-Feature
+    (Pollensumme Vorjahr). Erst mit einer neuen Saison pruefbar.
+  - Sonnenschein-Prognose korrigieren oder weglassen.
+
+IDEE (13.11.2026): PROVISORISCHE ALLERGIE-EINSCHAETZUNG AUS SYMPTOMEN
+  Ein User, der seine Allergien nicht kennt, traegt taeglich seine Symptome
+  ein (z. B. Nase, Augen, Husten je 0-3, dazu der Ort). Nach einer gewissen
+  Zeit bekommt er eine Einschaetzung, zu welchen Pollenarten seine Symptome
+  passen.
+  Kernproblem: Es gibt keine Trainingsdaten (Personen mit Symptomtagebuch und
+  bestaetigter Allergie). Kein ueblicher Klassifikator moeglich.
+  Ansatz: statistischer Abgleich pro Person. Symptomreihe gegen die
+  Pollenkonzentrationen der 7 Arten an der naechsten Station (Regression ueber
+  alle Arten gleichzeitig, Verzoegerung 0-1 Tag), Signifikanz per
+  Permutationstest. Ausgabe z. B. "passt deutlich zu Birke, schwach zu
+  Esche, nicht zu Graesern".
+  Auswertung per Simulation (vor Dezember keine Pollensaison fuer echte
+  Tests): simulierte User mit bekannter Allergie, Symptome aus echten
+  Pollendaten 2024-2026 plus Rauschen, Erkaeltungstage, fehlende Eintraege.
+  Messen: Trefferquote nach Anzahl eingetragener Tage, pro Art und Staerke.
+  Grenzen: Hasel/Erle/Birke bluehen nacheinander und kreuzreagieren (eher
+  als Gruppe "Birkengewaechse" ausgeben); Esche und Birke bluehen
+  gleichzeitig; andere Ausloeser (Milben, Tierhaare, Erkaeltung) fehlen.
+  Ergebnis ist ein Hinweis, keine Diagnose -> Abklaerung beim Arzt
+  (z. B. Prick-Test).
+  Aufwand geschaetzt ca. 3 Tage: Simulationsmodell 0.5, Verfahren 0.5-1,
+  Auswertung 1, einfache Ein-/Ausgabe 0.5, Berichtsabschnitt 0.5.
+  Vorschlag: als 09_symptome.ipynb (Simulation + Verfahren, ohne App), nur
+  wenn neben dem Bericht genug Zeit bleibt; sonst als Ausblick im Bericht.
