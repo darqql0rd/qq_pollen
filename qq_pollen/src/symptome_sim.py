@@ -37,11 +37,16 @@ STANDARD = {
     "unpassend": False,         # Annahmen absichtlich verletzt (Belastungstest)
     # --- eigene Werte ---
     "anteil_ohne_allergie": 0.2,
-    "anteil_zwei_allergien": 0.2,   # unter den Allergikern
+    "anteil_zwei_allergien": 0.4,   # unter den Allergikern
+    "empfindlichkeit_von": 0.4,
+    "empfindlichkeit_bis": 1.4,
     "saison_von": "01-01",
     "saison_bis": "07-31",
 }
 
+# Annahme (Reihenfolge laut MeteoSchweiz: Gräser, Birke, Esche, Hasel, Erle häufig; Buche, Eiche selten)
+HAEUFIGKEIT = {"graeser": 0.35, "birke": 0.25, "esche": 0.12, "hasel": 0.10,
+               "erle": 0.10, "buche": 0.04, "eiche": 0.04}
 
 # ---------------------------------------------------------------------------
 # Schritt 2: Profil eines Users
@@ -51,14 +56,13 @@ def _profil(rng, e) -> list[dict]:
     if rng.random() < e["anteil_ohne_allergie"]:
         return []
     anzahl = 2 if rng.random() < e["anteil_zwei_allergien"] else 1
-    # TODO Schritt 2a: Häufige Arten (Gräser, Birke) öfter wählen -> rng.choice(..., p=...)
-    arten = rng.choice(POLLEN, size=anzahl, replace=False)
+    w = np.array([HAEUFIGKEIT[a] for a in POLLEN])
+    arten = rng.choice(POLLEN, size=anzahl, replace=False, p=w / w.sum())
     profil = []
     for a in arten:
-        # TODO Schritt 2b: Schwelle zufällig zwischen der Grenze "mässig" und "stark" (THRESHOLDS[a][1], [2])
-        schwelle = float(THRESHOLDS[a][1])
-        # TODO Schritt 2c: Empfindlichkeit zufällig (z. B. gleichverteilt 0.4 bis 1.4)
-        empfindlichkeit = 1.0
+        unten, oben = THRESHOLDS[a][1], THRESHOLDS[a][2]  # Grenze "mässig" bis "stark"
+        schwelle = float(np.exp(rng.uniform(np.log(unten), np.log(oben))))
+        empfindlichkeit = float(rng.uniform(e["empfindlichkeit_von"], e["empfindlichkeit_bis"]))
         profil.append({"art": str(a), "empfindlichkeit": empfindlichkeit, "schwelle": schwelle})
     return profil
 
