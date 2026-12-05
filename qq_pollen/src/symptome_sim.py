@@ -9,9 +9,11 @@
 Erfindet User mit einer festgelegten Allergie und berechnet, welche Symptome
 (0-3) sie an jedem Tag der Saison (1. Januar bis 31. Juli) eintragen würden.
 
-GERÜST (Stand 05.12.2026): Jeder Schritt hat schon eine ganz einfache erste
-Version, damit das Ganze von Anfang an läuft. Die Stellen mit "TODO Schritt N"
-baust du der Reihe nach aus (Reihenfolge siehe ANLEITUNG_SIM_FLORIAN.md).
+Ablauf pro User: Profil (Allergien) -> Pollen beim User -> Reiz aus den Pollen
+-> Störungen (Tagesform, Grundbelastung, Erkältungen) -> Skala 0-3 -> Fehltage.
+Variante unpassend=True verletzt absichtlich die Annahmen des Schätzers
+(Verzögerung 2-3 Tage, Medikamente, langsam schwankende Tagesform), siehe Schritt 8.
+Annahmen und Quellen: Projekt-Dokument simulator_annahmen.md.
 
 Schnittstelle (nicht ändern, Notebook 09 von Denis verlässt sich darauf):
     simuliere(pollen, n_user, einstellungen=None, seed=0) -> (symptome, wahrheit)
@@ -44,6 +46,24 @@ STANDARD = {
     "saison_bis": "07-31",
     "anteil_gestern": 0.3,  # wirksame Menge = 70 % heute + 30 % gestern
     "kreuz_faktor": 0.5,  # Reiz durch Hasel/Erle bei Birkenallergikern, relativ zur Birke
+    "grundbelastung_sd": 0.3,           # pro User, gilt für alle Tage
+    "erkaeltungen_pro_saison": 1.5,     # Mittelwert (Poisson), Erwachsene 2-3 pro Jahr (CDC)
+    "erkaeltung_tage_von": 7,           # Dauer 7-10 Tage (CDC)
+    "erkaeltung_tage_bis": 10,
+    "erkaeltung_staerke_von": 1.0,
+    "erkaeltung_staerke_bis": 2.0,
+    "erkaeltung_winterfaktor": 2.0,     # Start in Jan-Mär doppelt so wahrscheinlich
+    # Schritt 7: Fehltage
+    "anteil_ferien": 0.5,               # Anteil der Fehltage, die als Ferienblock am Stück fehlen
+    "ferien_tage_von": 7,               # Ferienblock 1-2 Wochen
+    "ferien_tage_bis": 14,
+    # Schritt 8: nur bei unpassend=True
+    "unpassend_verzoegerung": 2,        # Symptome reagieren auf die Pollen von vor 2-3 Tagen
+    "unpassend_tagesform_phi": 0.9,     # Tagesform hängt stark vom Vortag ab (statt unabhängig)
+    "anteil_mit_medikament": 0.5,       # Anteil der Allergiker, die Medikamente nehmen
+    "medikament_ab": 2.0,               # ... sobald das Niveau 3 Tage in Folge >= 2 ist
+    "medikament_tage": 3,
+    "medikament_faktor": 0.4,           # ab dann wirkt nur noch 40 % des Pollenreizes
 }
 
 # Annahme (Reihenfolge laut MeteoSchweiz: Gräser, Birke, Esche, Hasel, Erle häufig; Buche, Eiche selten)
@@ -84,10 +104,22 @@ def _pollen_des_users(breit, station, tage, rng, e) -> pd.DataFrame:
 # ---------------------------------------------------------------------------
 # Schritt 4: Reiz aus den Pollen
 # ---------------------------------------------------------------------------
+def _vor_tagen(serie, k):
+    """Wert von vor k Tagen (nach Datum verschoben; fehlt der Tag, dann 0)."""
+    return serie.shift(k, freq="D").reindex(serie.index).fillna(0.0)
+
+
 def _menge(p, art, e) -> np.ndarray:
-    """Pollenmenge, die beim User wirkt: Mischung aus heute und gestern (Symptome hinken nach)."""
+    """Pollenmenge, die beim User wirkt: Mischung aus heute und gestern (Symptome hinken nach).
+
+    unpassend=True: Mischung aus vor 2 und vor 3 Tagen. Der Schätzer schaut nur auf heute
+    und gestern und findet so nur noch einen Teil des Zusammenhangs.
+    """
+    if e["unpassend"]:
+        k = e["unpassend_verzoegerung"]
+        return (0.5 * _vor_tagen(p[art], k) + 0.5 * _vor_tagen(p[art], k + 1)).to_numpy()
     heute = p[art]
-    gestern = heute.shift(1, freq="D").reindex(heute.index).fillna(0.0)  # nach Datum, nicht nach Zeile
+    gestern = _vor_tagen(heute, 1)
     return ((1 - e["anteil_gestern"]) * heute + e["anteil_gestern"] * gestern).to_numpy()
 
 
@@ -109,12 +141,32 @@ def _reiz(p, profil, rng, e) -> np.ndarray:
 # ---------------------------------------------------------------------------
 # Schritt 5: Störungen
 # ---------------------------------------------------------------------------
-def _stoerungen(n_tage, rng, e) -> np.ndarray:
+def _stoerungen(tage, rng, e) -> np.ndarray:
     """Alles, was die Symptome verändert und nichts mit Pollen zu tun hat."""
-    st = rng.normal(0, e["rauschen_symptome"], n_tage)
-    # TODO Schritt 5a: Grundbelastung pro User (manche haben immer ein bisschen Symptome)
-    # TODO Schritt 5b: Erkältungen: 0-3 pro Saison, je 3-7 Tage am Stück, +1 bis +2
-    # TODO Schritt 5c (optional): Medikamente ab einem zufälligen Tag, dämpfen den Reiz (gehört dann in simuliere)
+    n = len(tage)
+    if e["unpassend"]:
+        # Tagesform schwankt langsam (gute und schlechte Wochen): jeder Tag hängt vom Vortag ab (AR(1)).
+        # Gleiche Streuung wie sonst, aber die Tage sind nicht mehr unabhängig.
+        phi, sd = e["unpassend_tagesform_phi"], e["rauschen_symptome"]
+        zufall = rng.normal(0, sd * np.sqrt(1 - phi ** 2), n)
+        st = np.empty(n)
+        st[0] = rng.normal(0, sd)
+        for t in range(1, n):
+            st[t] = phi * st[t - 1] + zufall[t]
+    else:
+        st = rng.normal(0, e["rauschen_symptome"], n)        # Tagesform, jeder Tag unabhängig
+    st += rng.normal(0, e["grundbelastung_sd"])              # 5a: Grundbelastung, gilt für alle Tage des Users
+    # 5b: Erkältungen, pro Saison eine zufällige Anzahl; Start im Winter (Jan-Mär) wahrscheinlicher
+    gewicht = np.where(tage.month <= 3, e["erkaeltung_winterfaktor"], 1.0)
+    for jahr in np.unique(tage.year):
+        im_jahr = np.flatnonzero(tage.year == jahr)
+        w = gewicht[im_jahr] / gewicht[im_jahr].sum()
+        for _ in range(rng.poisson(e["erkaeltungen_pro_saison"])):
+            start = rng.choice(im_jahr, p=w)
+            dauer = int(rng.integers(e["erkaeltung_tage_von"], e["erkaeltung_tage_bis"] + 1))
+            staerke = rng.uniform(e["erkaeltung_staerke_von"], e["erkaeltung_staerke_bis"])
+            ende = min(start + dauer, im_jahr[-1] + 1)       # nicht über das Saisonende hinaus
+            st[start:ende] += staerke
     return st
 
 
@@ -128,10 +180,49 @@ def _auf_skala(niveau) -> np.ndarray:
 # ---------------------------------------------------------------------------
 # Schritt 7: Fehltage
 # ---------------------------------------------------------------------------
-def _eingetragen(n_tage, rng, e) -> np.ndarray:
-    """True = an diesem Tag hat der User etwas eingetragen."""
-    # TODO Schritt 7: zusätzlich Ferien = mehrere Tage am Stück ohne Eintrag
-    return rng.random(n_tage) >= e["anteil_fehltage"]
+def _eingetragen(tage, rng, e) -> np.ndarray:
+    """True = an diesem Tag hat der User etwas eingetragen.
+
+    Insgesamt fehlen anteil_fehltage der Tage. Davon fehlt der Anteil anteil_ferien als
+    Ferienblöcke (7-14 Tage am Stück, innerhalb einer Saison), der Rest als einzelne Tage.
+    """
+    n = len(tage)
+    ziel = int(round(e["anteil_fehltage"] * n))
+    fehlt = np.zeros(n, dtype=bool)
+    ferien_ziel = int(round(e["anteil_ferien"] * ziel))
+    jahre = np.unique(tage.year)
+    while fehlt.sum() < ferien_ziel:
+        im_jahr = np.flatnonzero(tage.year == rng.choice(jahre))
+        dauer = int(rng.integers(e["ferien_tage_von"], e["ferien_tage_bis"] + 1))
+        dauer = min(dauer, ferien_ziel - int(fehlt.sum()), len(im_jahr))
+        start = int(rng.integers(im_jahr[0], im_jahr[-1] - dauer + 2))
+        fehlt[start:start + dauer] = True
+    rest = ziel - int(fehlt.sum())
+    if rest > 0:
+        fehlt[rng.choice(np.flatnonzero(~fehlt), size=rest, replace=False)] = True
+    return ~fehlt
+
+
+# ---------------------------------------------------------------------------
+# Schritt 8: Medikamente (nur Variante unpassend)
+# ---------------------------------------------------------------------------
+def _medikament(reiz, stoer, profil, rng, e) -> np.ndarray:
+    """Ein Teil der Allergiker nimmt Medikamente, sobald es ihm mehrere Tage schlecht geht.
+
+    Ab dann wirkt nur noch medikament_faktor des Pollenreizes. Dadurch hängen die Symptome
+    nicht mehr während der ganzen Saison gleich von den Pollen ab.
+    """
+    if not profil or rng.random() >= e["anteil_mit_medikament"]:
+        return reiz
+    schlecht = (reiz + stoer) >= e["medikament_ab"]
+    k = e["medikament_tage"]
+    in_folge = np.convolve(schlecht.astype(int), np.ones(k, dtype=int), mode="full")[:len(schlecht)] == k
+    if not in_folge.any():
+        return reiz
+    ab = int(np.argmax(in_folge)) + 1             # ab dem Tag danach
+    gedaempft = reiz.copy()
+    gedaempft[ab:] *= e["medikament_faktor"]
+    return gedaempft
 
 
 # ---------------------------------------------------------------------------
@@ -143,10 +234,6 @@ def simuliere(pollen: pd.DataFrame, n_user: int, einstellungen: dict | None = No
     unbekannt = set(e) - set(STANDARD)
     if unbekannt:
         raise KeyError(f"Unbekannte Einstellungen: {sorted(unbekannt)}")
-    if e["unpassend"]:
-        # TODO Schritt 8: Variante, die die Annahmen des Schätzers verletzt
-        raise NotImplementedError("Variante 'unpassend' ist noch nicht gebaut (Schritt 8).")
-
     rng = np.random.default_rng(seed)
     breit = pollen.pivot_table(index=["station", "date"], columns="art", values="wert").reindex(columns=POLLEN)
     stationen = sorted(pollen["station"].unique())
@@ -164,9 +251,12 @@ def simuliere(pollen: pd.DataFrame, n_user: int, einstellungen: dict | None = No
 
         profil = _profil(rng, e)
         p = _pollen_des_users(breit, station, tage, rng, e)
-        niveau = _reiz(p, profil, rng, e) + _stoerungen(len(tage), rng, e)
-        symptom = _auf_skala(niveau)
-        da = _eingetragen(len(tage), rng, e)
+        reiz = _reiz(p, profil, rng, e)
+        stoer = _stoerungen(tage, rng, e)
+        if e["unpassend"]:
+            reiz = _medikament(reiz, stoer, profil, rng, e)
+        symptom = _auf_skala(reiz + stoer)
+        da = _eingetragen(tage, rng, e)
 
         symptome.append(pd.DataFrame({"user_id": uid, "station": station, "date": tage[da], "symptom": symptom[da]}))
         if profil:
