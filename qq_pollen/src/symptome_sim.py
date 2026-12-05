@@ -42,6 +42,8 @@ STANDARD = {
     "empfindlichkeit_bis": 1.4,
     "saison_von": "01-01",
     "saison_bis": "07-31",
+    "anteil_gestern": 0.3,  # wirksame Menge = 70 % heute + 30 % gestern
+    "kreuz_faktor": 0.5,  # Reiz durch Hasel/Erle bei Birkenallergikern, relativ zur Birke
 }
 
 # Annahme (Reihenfolge laut MeteoSchweiz: Gräser, Birke, Esche, Hasel, Erle häufig; Buche, Eiche selten)
@@ -82,18 +84,27 @@ def _pollen_des_users(breit, station, tage, rng, e) -> pd.DataFrame:
 # ---------------------------------------------------------------------------
 # Schritt 4: Reiz aus den Pollen
 # ---------------------------------------------------------------------------
+def _menge(p, art, e) -> np.ndarray:
+    """Pollenmenge, die beim User wirkt: Mischung aus heute und gestern (Symptome hinken nach)."""
+    heute = p[art]
+    gestern = heute.shift(1, freq="D").reindex(heute.index).fillna(0.0)  # nach Datum, nicht nach Zeile
+    return ((1 - e["anteil_gestern"]) * heute + e["anteil_gestern"] * gestern).to_numpy()
+
+
 def _reiz(p, profil, rng, e) -> np.ndarray:
     """Wie stark die Pollen den User an jedem Tag reizen (noch ohne Störungen)."""
     reiz = np.zeros(len(p))
+    eigene = {allergie["art"] for allergie in profil}
     for allergie in profil:
         a, empf, schw = allergie["art"], allergie["empfindlichkeit"], allergie["schwelle"]
-        # TODO Schritt 4a: Symptome hinken nach -> Mischung aus heute und gestern, z. B. 0.7 * heute + 0.3 * gestern
-        menge = p[a].to_numpy()
-        reiz += empf * np.maximum(0, np.log1p(menge) - np.log1p(schw))
-        # TODO Schritt 4b: Kreuzreaktion: wenn e["kreuzreaktion"] und a == "birke",
-        #                  zusätzlich abgeschwächter Reiz durch Hasel und Erle (Faktor z. B. 0.5)
+        reiz += empf * np.maximum(0, np.log1p(_menge(p, a, e)) - np.log1p(schw))
+        # Kreuzreaktion: Birkenallergiker reagieren abgeschwächt auf Hasel und Erle
+        # (nicht doppelt, falls der User auf Hasel/Erle selbst allergisch ist)
+        if e["kreuzreaktion"] and a == "birke":
+            for k in ("hasel", "erle"):
+                if k not in eigene:
+                    reiz += e["kreuz_faktor"] * empf * np.maximum(0, np.log1p(_menge(p, k, e)) - np.log1p(schw))
     return reiz
-
 
 # ---------------------------------------------------------------------------
 # Schritt 5: Störungen
