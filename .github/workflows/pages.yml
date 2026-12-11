@@ -1,0 +1,53 @@
+# Veroeffentlicht die Website (qq_pollen/web) mit der App (qq_pollen/ui) und dem Werbefilm auf GitHub Pages.
+# Einmalig noetig: Settings -> Pages -> Source: "GitHub Actions".
+# Adresse danach: https://<besitzer>.github.io/qq_pollen/ (leitet auf /web/ weiter)
+name: Website
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - "qq_pollen/web/**"
+      - "qq_pollen/ui/**"
+      - "qq_pollen/brag-output/**"
+      - ".github/workflows/pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Seite zusammenstellen
+        run: |
+          mkdir -p _site/brag-output _site/ui
+          cp -r qq_pollen/web _site/web
+          rm -rf _site/web/.taste-skill
+          cp qq_pollen/ui/index.html qq_pollen/ui/daten.js _site/ui/
+          cp -r qq_pollen/ui/logo _site/ui/logo
+          rm -f _site/ui/logo/*.py
+          cp qq_pollen/brag-output/brag.mp4 qq_pollen/brag-output/brag.jpg _site/brag-output/
+          cat > _site/index.html <<'HTML'
+          <!doctype html><html lang="de-CH"><head><meta charset="utf-8"><title>QQ Pollen</title>
+          <meta http-equiv="refresh" content="0; url=web/"><link rel="canonical" href="web/"></head>
+          <body><a href="web/">Zur Website von QQ Pollen</a></body></html>
+          HTML
+          touch _site/.nojekyll
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+      - id: deployment
+        uses: actions/deploy-pages@v4
