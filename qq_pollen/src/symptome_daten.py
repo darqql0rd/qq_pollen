@@ -27,6 +27,8 @@ def lade_pollen(jahre=(2024, 2025, 2026)) -> pd.DataFrame:
     """
     if not DATEI_POLLEN.exists():
         raise FileNotFoundError(f"{DATEI_POLLEN} fehlt. Zuerst Notebook 01_daten_laden.ipynb ausführen.")
+    if isinstance(jahre, int):
+        jahre = [jahre]
     breit = pd.read_parquet(DATEI_POLLEN, columns=["station", "date", *POLLEN])
     breit = breit[breit["date"].dt.year.isin(list(jahre))]
     lang = breit.melt(id_vars=["station", "date"], value_vars=POLLEN, var_name="art", value_name="wert")
