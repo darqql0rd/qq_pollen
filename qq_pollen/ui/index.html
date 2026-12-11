@@ -1,0 +1,699 @@
+<!DOCTYPE html>
+<html lang="de-CH">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>QQ Pollen</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Schibsted+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root {
+  --paper: #F2F4EF;
+  --sheet: #FCFDFB;
+  --ink: #18261E;
+  --ink-2: #4F5F55;
+  --ink-3: #7A887F;
+  --line: #D6DDD3;
+  --moss: #2F5D46;
+  --l0: #DDE3DA; --l1: #B9D27A; --l2: #EDC03A; --l3: #E3782B; --l4: #B5372A;
+  --s0: #E4E8E2; --s1: #A9C3B4; --s2: #5E8C74; --s3: #22493A;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+  --nav-h: 64px;
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0; background: var(--paper); color: var(--ink);
+  font: 400 16px/1.45 "Schibsted Grotesk", system-ui, sans-serif;
+}
+.stats b, .chart svg { font-variant-numeric: tabular-nums; }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--moss); outline-offset: 2px; border-radius: 6px; }
+
+.app { max-width: 520px; margin: 0 auto; padding: 0 20px calc(var(--nav-h) + 32px + env(safe-area-inset-bottom)); }
+.view[hidden] { display: none; }
+
+/* Kopf */
+.top { display: flex; align-items: center; justify-content: space-between; padding: 18px 0 0; }
+.station-btn {
+  display: inline-flex; align-items: center; gap: 6px; font-weight: 600; font-size: 17px;
+  padding: 8px 12px 8px 0; transition: transform 160ms var(--ease-out);
+}
+.station-btn:active { transform: scale(0.97); }
+.station-btn svg { width: 16px; height: 16px; color: var(--ink-2); }
+.date { color: var(--ink-2); font-size: 15px; }
+
+h1 { font-size: clamp(28px, 8vw, 36px); line-height: 1.1; font-weight: 600; letter-spacing: -0.02em; margin: 28px 0 10px; text-wrap: balance; }
+.lead { color: var(--ink-2); margin: 0 0 6px; max-width: 34em; }
+.note { font-size: 13px; color: var(--ink-3); margin: 0; }
+
+h2 { font-size: 15px; font-weight: 600; margin: 36px 0 4px; }
+h2 + .note { margin-bottom: 8px; }
+
+/* Belastungsliste */
+.rows { list-style: none; margin: 0; padding: 0; }
+.row {
+  width: 100%; display: grid; grid-template-columns: 1fr auto; align-items: center; column-gap: 12px; row-gap: 8px;
+  padding: 14px 0; border-bottom: 1px solid var(--line); text-align: left;
+  transition: transform 160ms var(--ease-out);
+}
+.rows li:first-child .row { border-top: 1px solid var(--line); }
+.row:active { transform: scale(0.985); }
+.row .name { font-weight: 600; font-size: 17px; display: flex; align-items: center; gap: 8px; }
+.mine { font-size: 12px; font-weight: 500; color: var(--moss); border: 1px solid currentColor; border-radius: 99px; padding: 0 7px; }
+.level { display: flex; align-items: center; gap: 10px; font-size: 15px; }
+.level .lbl { min-width: 74px; text-align: right; color: var(--ink-2); }
+.level.hi .lbl { color: var(--ink); font-weight: 600; }
+.meter { display: flex; gap: 3px; }
+.meter i { width: 14px; height: 8px; border-radius: 2px; background: var(--l0); }
+.strip { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(14, 1fr); gap: 3px; }
+.strip i { height: 10px; border-radius: 2px; background: var(--l0); }
+.strip i.na { background: repeating-linear-gradient(135deg, var(--l0) 0 2px, transparent 2px 4px); }
+.strip i:last-child { box-shadow: 0 0 0 1.5px var(--paper), 0 0 0 3px var(--ink); }
+.strip-axis { display: flex; justify-content: space-between; font-size: 12px; color: var(--ink-3); margin-top: 8px; }
+
+.off { margin-top: 6px; color: var(--ink-2); font-size: 15px; }
+.off button { text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; }
+
+.legend { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 28px; font-size: 13px; color: var(--ink-2); }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend i { width: 10px; height: 10px; border-radius: 2px; }
+
+/* Tagebuch */
+.ask { font-size: 22px; font-weight: 600; line-height: 1.2; margin: 28px 0 14px; letter-spacing: -0.01em; }
+.choices { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.choice {
+  display: flex; flex-direction: column; align-items: flex-start; gap: 18px;
+  padding: 12px; min-height: 96px; border-radius: 12px; background: var(--sheet);
+  border: 1px solid var(--line); text-align: left;
+  transition: transform 160ms var(--ease-out), background-color 200ms ease, border-color 200ms ease, color 200ms ease;
+}
+.choice:active { transform: scale(0.97); }
+.choice .dots { display: flex; gap: 3px; }
+.choice .dots i { width: 7px; height: 7px; border-radius: 50%; border: 1.5px solid currentColor; opacity: .55; }
+.choice .dots i.on { background: currentColor; opacity: 1; }
+.choice b { font-weight: 600; font-size: 15px; }
+.choice[aria-pressed="true"] { background: var(--moss); border-color: var(--moss); color: #fff; }
+.hint { font-size: 14px; color: var(--ink-2); margin: 12px 0 0; min-height: 1.45em; }
+
+.cal-wrap { overflow-x: auto; margin: 0 -20px; padding: 0 20px; }
+.cal { display: grid; grid-auto-flow: column; grid-template-rows: repeat(7, 26px); grid-auto-columns: 26px; gap: 4px; width: max-content; }
+.cal .wd { font-size: 11px; color: var(--ink-3); display: flex; align-items: center; }
+.cal button { border-radius: 5px; background: var(--s0); transition: background-color 200ms ease, transform 160ms var(--ease-out); }
+.cal button:active { transform: scale(0.92); }
+.cal button.empty { background: transparent; box-shadow: inset 0 0 0 1px var(--line); }
+.cal button.sel { box-shadow: 0 0 0 1.5px var(--paper), 0 0 0 3px var(--ink); }
+.cal .future { visibility: hidden; }
+.months { display: flex; font-size: 12px; color: var(--ink-3); margin: 8px 0 0 30px; position: relative; height: 16px; }
+.months span { position: absolute; }
+
+.stats { display: flex; gap: 28px; margin-top: 20px; }
+.stats div { font-size: 13px; color: var(--ink-2); }
+.stats b { display: block; font-size: 22px; font-weight: 600; color: var(--ink); }
+
+/* Einschätzung */
+.result { list-style: none; margin: 0; padding: 0; }
+.result button {
+  width: 100%; display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; padding: 13px 0 13px 14px;
+  border-bottom: 1px solid var(--line); text-align: left; position: relative;
+  transition: transform 160ms var(--ease-out);
+}
+.result li:first-child button { border-top: 1px solid var(--line); }
+.result button:active { transform: scale(0.985); }
+.result button::before { content: ""; position: absolute; left: 0; top: 14px; bottom: 14px; width: 3px; border-radius: 2px; background: transparent; }
+.result button[aria-pressed="true"]::before { background: var(--ink); }
+.result .name { font-weight: 600; }
+.result .verdict { color: var(--ink-2); font-size: 15px; }
+.result .verdict.yes { color: var(--moss); font-weight: 600; }
+.result .why { grid-column: 1 / -1; font-size: 13px; color: var(--ink-3); }
+
+.chart { margin-top: 28px; }
+.chart svg { display: block; width: 100%; height: auto; overflow: visible; }
+.chart .cap { font-size: 13px; color: var(--ink-2); margin: 0 0 4px; }
+.chart text { font: 400 11px "Schibsted Grotesk", system-ui, sans-serif; fill: var(--ink-3); }
+
+.caution { margin-top: 32px; padding: 16px; border-radius: 12px; background: var(--sheet); border: 1px solid var(--line); font-size: 15px; }
+.caution b { display: block; margin-bottom: 2px; }
+
+.credits { margin-top: 40px; font-size: 12px; color: var(--ink-3); }
+
+/* Navigation */
+.nav {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 5;
+  background: color-mix(in srgb, var(--paper) 88%, transparent); backdrop-filter: blur(12px);
+  border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom);
+}
+.nav-in { max-width: 520px; margin: 0 auto; display: grid; grid-template-columns: repeat(3, 1fr); height: var(--nav-h); }
+.nav button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; font-size: 12px; color: var(--ink-3); transition: transform 160ms var(--ease-out); }
+.nav button:active { transform: scale(0.95); }
+.nav button[aria-current="page"] { color: var(--ink); font-weight: 600; }
+.nav svg { width: 22px; height: 22px; }
+
+/* Blatt (Details, Stationswahl) */
+dialog:focus { outline: none; }
+dialog {
+  border: 0; padding: 0; margin: auto auto 0; width: 100%; max-width: 520px; max-height: 88dvh;
+  background: var(--sheet); color: var(--ink); border-radius: 18px 18px 0 0;
+  transform: translateY(100%); transition: transform 300ms var(--ease-drawer), overlay 300ms allow-discrete, display 300ms allow-discrete;
+}
+dialog[open] { transform: translateY(0); }
+@starting-style { dialog[open] { transform: translateY(100%); } }
+dialog::backdrop { background: rgb(24 38 30 / 0); transition: background-color 300ms ease, overlay 300ms allow-discrete, display 300ms allow-discrete; }
+dialog[open]::backdrop { background: rgb(24 38 30 / .35); }
+@starting-style { dialog[open]::backdrop { background: rgb(24 38 30 / 0); } }
+@media (min-width: 700px) {
+  dialog { margin: auto; border-radius: 18px; transform: translateY(16px); opacity: 0; transition: transform 250ms var(--ease-out), opacity 200ms ease, overlay 250ms allow-discrete, display 250ms allow-discrete; }
+  dialog[open] { transform: none; opacity: 1; }
+  @starting-style { dialog[open] { transform: translateY(16px); opacity: 0; } }
+}
+.sheet { padding: 10px 20px 28px; }
+.grab { width: 36px; height: 4px; border-radius: 2px; background: var(--line); margin: 0 auto 14px; }
+.sheet-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.sheet-head h3 { margin: 0; font-size: 24px; font-weight: 600; letter-spacing: -0.01em; }
+.close { font-size: 15px; color: var(--ink-2); padding: 6px 0 6px 12px; }
+.big-level { font-size: 17px; margin: 4px 0 18px; color: var(--ink-2); }
+.big-level b { color: var(--ink); }
+.scale { display: grid; grid-template-columns: repeat(5, 1fr); gap: 3px; margin-bottom: 6px; }
+.scale div { height: 8px; border-radius: 2px; }
+.scale-lbl { display: grid; grid-template-columns: repeat(5, 1fr); gap: 3px; font-size: 11px; color: var(--ink-3); }
+.scale-lbl span.cur { color: var(--ink); font-weight: 600; }
+.bars { margin-top: 22px; }
+.toggle {
+  width: 100%; margin-top: 22px; padding: 14px; border-radius: 12px; font-weight: 600;
+  background: var(--moss); color: #fff; transition: transform 160ms var(--ease-out), background-color 200ms ease;
+}
+.toggle:active { transform: scale(0.97); }
+.toggle.on { background: transparent; color: var(--moss); box-shadow: inset 0 0 0 1.5px var(--moss); }
+
+.stations { list-style: none; margin: 8px 0 0; padding: 0; }
+.stations button { width: 100%; display: flex; justify-content: space-between; padding: 13px 0; border-bottom: 1px solid var(--line); text-align: left; }
+.stations button span { color: var(--ink-3); font-size: 14px; }
+.stations button[aria-current="true"] { font-weight: 600; }
+.stations button[aria-current="true"]::after { content: "✓"; color: var(--moss); margin-left: 8px; }
+.stations .meta { display: flex; gap: 6px; align-items: center; }
+
+@media (prefers-reduced-motion: reduce) {
+  dialog, dialog[open] { transform: none !important; transition: opacity 150ms ease, overlay 150ms allow-discrete, display 150ms allow-discrete; }
+  .row:active, .choice:active, .toggle:active, .station-btn:active, .nav button:active, .result button:active, .cal button:active { transform: none; }
+}
+.bee { position: fixed; inset: 0; pointer-events: none; z-index: 6; }
+.bee-toggle { text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; color: inherit; }
+</style>
+</head>
+<body>
+<main class="app">
+  <header class="top">
+    <button class="station-btn" id="stationBtn" aria-haspopup="dialog">
+      <span id="stationName"></span>
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg>
+    </button>
+    <span class="date" id="dateLbl"></span>
+  </header>
+
+  <section class="view" id="v-heute" aria-labelledby="h-heute">
+    <h1 id="h-heute"></h1>
+    <p class="lead" id="lead"></p>
+    <p class="note" id="srcNote"></p>
+    <h2>Pollen in der Luft</h2>
+    <p class="note">Balken unten: die letzten 14 Tage, der umrandete ist heute.</p>
+    <ul class="rows" id="rows"></ul>
+    <p class="off" id="off"></p>
+    <div class="legend" id="legend"></div>
+  </section>
+
+  <section class="view" id="v-tagebuch" hidden aria-labelledby="ask">
+    <p class="ask" id="ask"></p>
+    <div class="choices" id="choices" role="group" aria-labelledby="ask"></div>
+    <p class="hint" id="hint" aria-live="polite"></p>
+    <h2>Deine letzten zehn Wochen</h2>
+    <p class="note">Tippe auf einen Tag, um ihn nachzutragen oder zu ändern.</p>
+    <div class="cal-wrap"><div class="cal" id="cal"></div><div class="months" id="months"></div></div>
+    <div class="stats" id="stats"></div>
+  </section>
+
+  <section class="view" id="v-einschaetzung" hidden aria-labelledby="h-est">
+    <h1 id="h-est"></h1>
+    <p class="lead" id="estLead"></p>
+    <h2>Alle Pollenarten</h2>
+    <p class="note">Tippe auf eine Art, um sie unten mit deinen Beschwerden zu vergleichen.</p>
+    <ul class="result" id="result"></ul>
+    <div class="chart" id="chart"></div>
+    <div class="caution"><b>Ein Hinweis, keine Diagnose.</b>Ob du wirklich allergisch bist, klärt ein Allergietest beim Arzt, zum Beispiel ein Prick-Test.</div>
+  </section>
+
+  <p class="credits">Pollen- und Wetterdaten: MeteoSchweiz, Open-Meteo (CC BY 4.0). FHNW-Projekt QQ Pollen. <button class="bee-toggle" id="beeBtn"></button></p>
+</main>
+
+<nav class="nav" aria-label="Bereiche">
+  <div class="nav-in">
+    <button data-view="heute" aria-current="page">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8"/></svg>
+      Heute
+    </button>
+    <button data-view="tagebuch">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="4" y="4.5" width="16" height="16" rx="2.5"/><path d="M4 9.5h16M8.5 2.5v4M15.5 2.5v4M8 14l2.5 2.5L16 12"/></svg>
+      Tagebuch
+    </button>
+    <button data-view="einschaetzung">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M12 21c-4.5-2.6-7-6.2-7-10a7 7 0 0 1 14 0c0 3.8-2.5 7.4-7 10z"/><circle cx="12" cy="10.5" r="1.2" fill="currentColor"/><circle cx="9" cy="8.5" r="1" fill="currentColor"/><circle cx="15" cy="8.5" r="1" fill="currentColor"/><circle cx="10" cy="13" r="1" fill="currentColor"/><circle cx="14" cy="13" r="1" fill="currentColor"/></svg>
+      Einschätzung
+    </button>
+  </div>
+</nav>
+
+<dialog id="dlgArt" aria-labelledby="artTitle" autofocus><div class="sheet" id="artSheet"></div></dialog>
+<dialog id="dlgStation" aria-labelledby="stTitle" autofocus>
+  <div class="sheet">
+    <div class="grab"></div>
+    <div class="sheet-head"><h3 id="stTitle">Messstation wählen</h3><button class="close" data-close>Fertig</button></div>
+    <p class="note">Wähle die Station, die am nächsten bei dir liegt.</p>
+    <ul class="stations" id="stations"></ul>
+  </div>
+</dialog>
+
+<script src="daten.js"></script>
+<script>
+"use strict";
+const D = window.QQ_DATEN;
+const $ = (s) => document.querySelector(s);
+const ART = Object.fromEntries(D.arten.map((a) => [a.id, a]));
+const LV = ["var(--l0)", "var(--l1)", "var(--l2)", "var(--l3)", "var(--l4)"];
+const SY = ["var(--s0)", "var(--s1)", "var(--s2)", "var(--s3)"];
+const SY_LBL = ["Keine", "Leicht", "Deutlich", "Stark"];
+const TODAY = new Date(D.datum + "T12:00:00");
+const fmtLong = new Intl.DateTimeFormat("de-CH", { weekday: "short", day: "numeric", month: "long" });
+const fmtDay = new Intl.DateTimeFormat("de-CH", { day: "numeric", month: "short" });
+const fmtMonth = new Intl.DateTimeFormat("de-CH", { month: "short" });
+const iso = (d) => d.toISOString().slice(0, 10);
+const addDays = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+
+const store = {
+  get(k, f) { try { return JSON.parse(localStorage.getItem("qq." + k)) ?? f; } catch { return f; } },
+  set(k, v) { try { localStorage.setItem("qq." + k, JSON.stringify(v)); } catch {} },
+};
+
+// Meine Pollen: Vorgabe sind die Arten, die die Einschätzung erkannt hat
+const erkannt = D.beispiel.ergebnis.filter((r) => r.erkannt).map((r) => r.art);
+const state = {
+  station: store.get("station", D.beispiel.station),
+  mine: new Set(store.get("mine", erkannt)),
+  diary: { ...D.beispiel.tagebuch, ...store.get("diary", {}) },
+  selDay: D.datum,
+  chartArt: null,
+};
+
+function joinDe(list) {
+  return list.length < 2 ? list.join("") : list.slice(0, -1).join(", ") + " und " + list.at(-1);
+}
+
+/* Heute */
+function renderHeute() {
+  const st = D.stationen.find((s) => s.id === state.station) || D.stationen[0];
+  $("#stationName").textContent = st.name;
+  $("#dateLbl").textContent = fmtLong.format(TODAY);
+
+  const month = TODAY.getMonth() + 1;
+  const inSeason = (a) => ART[a.art].saison.includes(month) || (a.klasse ?? 0) >= 2;
+  const active = st.arten.filter(inSeason).sort((a, b) =>
+    (state.mine.has(b.art) - state.mine.has(a.art)) || ((b.klasse ?? -1) - (a.klasse ?? -1)));
+  const rest = st.arten.filter((a) => !inSeason(a));
+
+  const strong = active.filter((a) => a.klasse >= 3).map((a) => ART[a.art].name);
+  const mid = active.filter((a) => a.klasse === 2).map((a) => ART[a.art].name);
+  const mineHigh = active.filter((a) => state.mine.has(a.art) && a.klasse >= 2).map((a) => ART[a.art].name);
+  let h, lead;
+  if (strong.length) { h = `Heute viel ${joinDe(strong)} in der Luft.`; }
+  else if (mid.length) { h = `Heute mässig ${joinDe(mid)}.`; }
+  else { h = "Heute kaum Pollen in der Luft."; }
+  if (mineHigh.length) lead = `Das betrifft dich: ${joinDe(mineHigh)} gehört zu deinen Pollen.`;
+  else if (state.mine.size) lead = `Deine Pollen (${joinDe([...state.mine].map((a) => ART[a].name))}) sind heute schwach oder gar nicht unterwegs.`;
+  else lead = "Markiere die Pollen, auf die du reagierst, dann siehst du sie hier zuerst.";
+  $("#h-heute").textContent = h;
+  $("#lead").textContent = lead;
+  $("#srcNote").textContent = D.quelle === "messung"
+    ? `Beispiel: gemessene Werte vom ${fmtDay.format(TODAY)} ${TODAY.getFullYear()}. Im Betrieb steht hier die Vorhersage vom Morgen.`
+    : `Vorhersage von heute Morgen für die Station ${st.name}.`;
+
+  $("#rows").innerHTML = active.map((a) => {
+    const k = a.klasse;
+    const lbl = k == null ? "keine Daten" : D.labels[k];
+    const meter = [1, 2, 3, 4].map((i) => `<i style="background:${k != null && k >= i ? LV[k] : ""}"></i>`).join("");
+    const strip = a.klassen.map((c, i) => {
+      const d = addDays(TODAY, i - 13);
+      const t = `${fmtDay.format(d)}: ${c == null ? "keine Messung" : D.labels[c]}`;
+      return c == null ? `<i class="na" title="${t}"></i>` : `<i style="background:${LV[c]}" title="${t}"></i>`;
+    }).join("");
+    return `<li><button class="row" data-art="${a.art}" aria-label="${ART[a.art].name}: ${lbl}. Details öffnen">
+      <span class="name">${ART[a.art].name}${state.mine.has(a.art) ? '<span class="mine">deine</span>' : ""}</span>
+      <span class="level ${k >= 3 ? "hi" : ""}"><span class="meter" aria-hidden="true">${meter}</span><span class="lbl">${lbl}</span></span>
+      <span class="strip" aria-hidden="true">${strip}</span>
+    </button></li>`;
+  }).join("") + `<li class="strip-axis" aria-hidden="true"><span>${fmtDay.format(addDays(TODAY, -13))}</span><span>heute</span></li>`;
+
+  $("#off").innerHTML = rest.length
+    ? `Ausser Saison: ${rest.map((a) => `<button data-art="${a.art}">${ART[a.art].name}</button>`).join(", ")}.`
+    : "";
+  $("#legend").innerHTML = D.labels.map((l, i) => `<span><i style="background:${LV[i]}"></i>${l}</span>`).join("");
+}
+
+function openArt(id) {
+  const st = D.stationen.find((s) => s.id === state.station);
+  const a = st.arten.find((x) => x.art === id);
+  const art = ART[id];
+  const k = a.klasse;
+  const heute = a.werte.at(-1);
+  const max = Math.max(art.grenzen[3] * 1.1, ...a.werte.filter((v) => v != null));
+  const W = 320, H = 110, bw = W / 14;
+  const y = (v) => H - (Math.log1p(v) / Math.log1p(max)) * H;
+  const bars = a.werte.map((v, i) => v == null ? "" :
+    `<rect x="${i * bw + 2}" y="${y(v)}" width="${bw - 4}" height="${Math.max(H - y(v), 1)}" rx="2" fill="${LV[a.klassen[i]]}"><title>${fmtDay.format(addDays(TODAY, i - 13))}: ${v} Pollen/m³</title></rect>`).join("");
+  const grid = art.grenzen.slice(1).map((g, i) =>
+    `<line x1="0" x2="${W}" y1="${y(g)}" y2="${y(g)}" stroke="var(--line)" stroke-dasharray="2 3"/><text x="${W + 4}" y="${y(g) + 4}">${D.labels[i + 2]}</text>`).join("");
+  const p = a.p_stark;
+  const mine = state.mine.has(id);
+
+  $("#artSheet").innerHTML = `<div class="grab"></div>
+    <div class="sheet-head"><h3 id="artTitle">${art.name}</h3><button class="close" data-close>Schliessen</button></div>
+    <p class="big-level">Heute <b>${k == null ? "keine Daten" : D.labels[k]}</b>${heute != null ? `, ${heute} Pollen pro m³ Luft` : ""}${p != null ? `. Wahrscheinlichkeit für stark oder mehr: ${Math.round(p * 100)} %` : ""}.</p>
+    <div class="scale" aria-hidden="true">${LV.map((c) => `<div style="background:${c}"></div>`).join("")}</div>
+    <div class="scale-lbl">${D.labels.map((l, i) => `<span class="${i === k ? "cur" : ""}">${l}</span>`).join("")}</div>
+    <div class="bars chart">
+      <p class="cap">Letzte 14 Tage, Pollen pro m³ (log. Skala)</p>
+      <svg viewBox="0 0 ${W + 70} ${H + 20}" role="img" aria-label="Verlauf ${art.name} der letzten 14 Tage">
+        ${grid}${bars}
+        <text x="0" y="${H + 16}">${fmtDay.format(addDays(TODAY, -13))}</text><text x="${W}" y="${H + 16}" text-anchor="end">heute</text>
+      </svg>
+    </div>
+    <p class="note">Saison meist ${art.saison.map((m) => fmtMonth.format(new Date(2026, m - 1, 1))).join(" bis ").replace(/ bis .* bis /, " bis ")}. Stufen nach MeteoSchweiz: ab ${art.grenzen[2]} Pollen/m³ stark.</p>
+    <button class="toggle ${mine ? "on" : ""}" id="mineBtn">${mine ? "Aus meinen Pollen entfernen" : "Zu meinen Pollen hinzufügen"}</button>`;
+  $("#mineBtn").onclick = () => {
+    state.mine.has(id) ? state.mine.delete(id) : state.mine.add(id);
+    store.set("mine", [...state.mine]);
+    renderHeute();
+    openArt(id);
+  };
+  const dlg = $("#dlgArt");
+  if (!dlg.open) dlg.showModal();
+}
+
+function renderStations() {
+  $("#stations").innerHTML = D.stationen.map((s) => `<li><button data-st="${s.id}" aria-current="${s.id === state.station}">
+    ${esc(s.name)}<span class="meta"><span>${s.kanton}, ${s.hoehe} m</span></span></button></li>`).join("");
+}
+
+/* Tagebuch */
+function renderTagebuch() {
+  const sel = new Date(state.selDay + "T12:00:00");
+  const isToday = state.selDay === D.datum;
+  $("#ask").textContent = isToday ? "Wie stark sind deine Beschwerden heute?" : `Wie stark waren deine Beschwerden am ${fmtLong.format(sel)}?`;
+  const cur = state.diary[state.selDay];
+  $("#choices").innerHTML = SY_LBL.map((l, i) => `<button class="choice" data-sy="${i}" aria-pressed="${cur === i}">
+    <span class="dots" aria-hidden="true">${[1, 2, 3].map((j) => `<i class="${i >= j ? "on" : ""}"></i>`).join("")}</span><b>${l}</b></button>`).join("");
+  if (!$("#hint").dataset.keep) $("#hint").textContent = cur == null ? "Nase, Augen und Atmung zusammen, so wie du dich insgesamt fühlst." : "";
+  delete $("#hint").dataset.keep;
+
+  // Kalender: 10 Wochen, Montag oben
+  const end = TODAY;
+  const startMon = addDays(end, -((end.getDay() + 6) % 7) - 63);
+  const wd = ["Mo", "", "Mi", "", "Fr", "", "So"];
+  let html = wd.map((w) => `<span class="wd">${w}</span>`).join("");
+  const months = [];
+  for (let w = 0; w < 10; w++) {
+    for (let d = 0; d < 7; d++) {
+      const day = addDays(startMon, w * 7 + d);
+      const key = iso(new Date(day.getFullYear(), day.getMonth(), day.getDate(), 12));
+      if (day.getDate() === 1 || (w === 0 && d === 0)) months.push([w, fmtMonth.format(day)]);
+      if (day > end) { html += `<span class="future"></span>`; continue; }
+      const v = state.diary[key];
+      const lbl = `${fmtLong.format(day)}: ${v == null ? "nichts eingetragen" : SY_LBL[v]}`;
+      html += `<button data-day="${key}" class="${v == null ? "empty" : ""} ${key === state.selDay ? "sel" : ""}" style="${v == null ? "" : `background:${SY[v]}`}" title="${lbl}" aria-label="${lbl}"></button>`;
+    }
+  }
+  $("#cal").innerHTML = html;
+  $("#months").innerHTML = months.map(([w, m]) => `<span style="left:${w * 30}px">${m}</span>`).join("");
+
+  const vals = Object.entries(state.diary).filter(([d]) => d <= D.datum).map(([, v]) => v);
+  const last7 = Array.from({ length: 7 }, (_, i) => state.diary[iso(addDays(TODAY, -i))]).filter((v) => v != null);
+  const avg = last7.length ? (last7.reduce((a, b) => a + b, 0) / last7.length) : null;
+  $("#stats").innerHTML = `<div><b>${vals.length}</b>Tage eingetragen</div>
+    <div><b>${vals.filter((v) => v >= 2).length}</b>Tage mit deutlichen Beschwerden</div>
+    <div><b>${avg == null ? "–" : SY_LBL[Math.round(avg)]}</b>im Schnitt diese Woche</div>`;
+}
+
+function saveSymptom(v) {
+  const day = state.selDay;
+  state.diary[day] = v;
+  const own = store.get("diary", {}); own[day] = v; store.set("diary", own);
+  $("#hint").textContent = day === D.datum ? `Gespeichert: ${SY_LBL[v]}. Du kannst es heute noch ändern.` : `Gespeichert für ${fmtLong.format(new Date(day + "T12:00:00"))}: ${SY_LBL[v]}.`;
+  $("#hint").dataset.keep = "1";
+  renderTagebuch();
+}
+
+/* Einschätzung */
+function renderEinschaetzung() {
+  const res = D.beispiel.ergebnis;
+  const days = Object.keys(D.beispiel.tagebuch);
+  const monthsCovered = days.map((d) => +d.slice(5, 7));
+  const daysInSeason = (a) => monthsCovered.filter((m) => ART[a].saison.includes(m)).length;
+  const st = D.stationen.find((s) => s.id === D.beispiel.station);
+
+  // Gruppen zusammenfassen (Arten, die gleichzeitig blühen und sich nicht trennen lassen)
+  const seen = new Set(), items = [];
+  for (const r of res) {
+    if (seen.has(r.art)) continue;
+    const members = r.gruppe ? res.filter((x) => x.gruppe === r.gruppe) : [r];
+    members.forEach((m) => seen.add(m.art));
+    const best = members.reduce((a, b) => ((b.effekt ?? 0) > (a.effekt ?? 0) ? b : a));
+    const name = members.map((m) => ART[m.art].name).join(" oder ");
+    const nSeason = Math.max(...members.map((m) => daysInSeason(m.art)));
+    let verdict, cls = "", why;
+    if (members.some((m) => m.erkannt)) {
+      verdict = "passt deutlich"; cls = "yes";
+      why = `An Tagen mit viel ${name}-Pollen ging es dir klar schlechter. Zufall ist sehr unwahrscheinlich.`;
+    } else if (nSeason < 20) {
+      verdict = "noch offen";
+      why = `${name} blüht vor allem ${ART[members[0].art].saison.map((m) => fmtMonth.format(new Date(2026, m - 1, 1))).join(", ")}. Dafür fehlen noch Tagebuchtage.`;
+    } else if ((best.effekt ?? 0) > 0.05) {
+      verdict = "schwacher Hinweis";
+      why = "Ein kleiner Zusammenhang, aber zu unsicher für eine Aussage.";
+    } else {
+      verdict = "passt nicht";
+      why = "Deine Beschwerden hängen nicht mit dieser Pollenart zusammen.";
+    }
+    if (members.length > 1 && cls) why += " Die beiden Arten blühen gleichzeitig, welche es ist, lässt sich nicht trennen.";
+    items.push({ arts: members.map((m) => m.art), name, verdict, cls, why, eff: best.effekt ?? 0, yes: !!cls });
+  }
+  items.sort((a, b) => (b.yes - a.yes) || (b.eff - a.eff));
+  const yes = items.filter((i) => i.yes).map((i) => i.name);
+
+  $("#h-est").textContent = yes.length ? `Deine Beschwerden passen zu ${joinDe(yes)}.` : "Noch kein klares Muster.";
+  $("#estLead").textContent = `Grundlage: ${days.length} Tage im Tagebuch, verglichen mit den Pollen an der Station ${st.name}, Stand ${fmtDay.format(TODAY)}`;
+  if (!state.chartArt) state.chartArt = items[0].arts[0];
+
+  $("#result").innerHTML = items.map((i) => `<li><button data-chart="${i.arts[0]}" aria-pressed="${i.arts.includes(state.chartArt)}">
+    <span class="name">${i.name}</span><span class="verdict ${i.cls}">${i.verdict}</span><span class="why">${i.why}</span></button></li>`).join("");
+  renderChart();
+}
+
+function renderChart() {
+  const b = D.beispiel, art = state.chartArt;
+  const start = new Date(b.pollen_start + "T12:00:00");
+  const n = b.pollen[art].length;
+  const W = 340, H1 = 70, H2 = 44, gap = 30, bw = W / n, T = 18;
+  const vals = b.pollen[art];
+  const max = Math.max(ART[art].grenzen[3], ...vals.filter((v) => v != null));
+  const y1 = (v) => H1 - (Math.log1p(v) / Math.log1p(max)) * H1;
+  const area = "M0," + H1 + " " + vals.map((v, i) => `L${(i + 0.5) * bw},${y1(v ?? 0)}`).join(" ") + ` L${W},${H1} Z`;
+  const top2 = H1 + gap;
+  const sym = vals.map((_, i) => {
+    const d = iso(addDays(start, i)); const v = state.diary[d];
+    return v == null ? "" : `<rect x="${i * bw + 0.5}" y="${top2 + H2 - (v / 3) * H2}" width="${Math.max(bw - 1, 1)}" height="${Math.max((v / 3) * H2, 1.5)}" fill="${v ? SY[v] : "var(--s1)"}"/>`;
+  }).join("");
+  const ticks = [];
+  for (let i = 0; i < n; i++) { const d = addDays(start, i); if (d.getDate() === 1) ticks.push(`<line x1="${i * bw}" x2="${i * bw}" y1="0" y2="${top2 + H2}" stroke="var(--line)"/><text x="${i * bw + 3}" y="${top2 + H2 + 14}">${fmtMonth.format(d)}</text>`); }
+  $("#chart").innerHTML = `
+    <svg viewBox="0 -${T} ${W} ${top2 + H2 + 18 + T}" role="img" aria-label="${ART[art].name}-Pollen und deine Beschwerden im Vergleich">
+      ${ticks.join("")}
+      <text x="0" y="-6" style="fill:var(--ink-2)">${ART[art].name}-Pollen in ${D.stationen.find((s) => s.id === b.station).name}</text>
+      <path d="${area}" fill="var(--l2)" opacity=".55"/><path d="${area.replace(/^M0,\d+ /, "M").replace(/ L[\d.]+,\d+ Z$/, "")}" fill="none" stroke="var(--l3)" stroke-width="1.2"/>
+      <text x="0" y="${top2 - 6}" style="fill:var(--ink-2)">Deine Beschwerden</text>
+      <line x1="0" x2="${W}" y1="${top2 + H2}" y2="${top2 + H2}" stroke="var(--line)"/>
+      ${sym}
+    </svg>`;
+}
+
+/* Navigation und Ereignisse */
+function show(view) {
+  document.querySelectorAll(".view").forEach((v) => { v.hidden = v.id !== "v-" + view; });
+  document.querySelectorAll(".nav button").forEach((b) => b.toggleAttribute("aria-current", b.dataset.view === view) || b.removeAttribute("aria-current"));
+  document.querySelectorAll(".nav button").forEach((b) => { if (b.dataset.view === view) b.setAttribute("aria-current", "page"); });
+  if (view === "tagebuch") renderTagebuch();
+  if (view === "einschaetzung") renderEinschaetzung();
+  window.scrollTo({ top: 0 });
+  history.replaceState(null, "", "#" + view);
+}
+
+document.addEventListener("click", (e) => {
+  const t = e.target.closest("button, dialog");
+  if (!t) return;
+  if (t.tagName === "DIALOG") { if (e.target === t) t.close(); return; }
+  if (t.dataset.view) show(t.dataset.view);
+  else if (t.dataset.art) openArt(t.dataset.art);
+  else if (t.dataset.close !== undefined) t.closest("dialog").close();
+  else if (t.id === "stationBtn") { renderStations(); $("#dlgStation").showModal(); }
+  else if (t.dataset.st) { state.station = t.dataset.st; store.set("station", state.station); renderHeute(); $("#dlgStation").close(); }
+  else if (t.dataset.sy) saveSymptom(+t.dataset.sy);
+  else if (t.dataset.day) { state.selDay = t.dataset.day; renderTagebuch(); }
+  else if (t.dataset.chart) { state.chartArt = t.dataset.chart; renderEinschaetzung(); }
+});
+
+renderHeute();
+show((location.hash.slice(1) || "heute").replace(/[^a-z]/g, "") in { heute: 1, tagebuch: 1, einschaetzung: 1 } ? location.hash.slice(1) : "heute");
+</script>
+<script>
+/* Hummel: eigenes 8-Bit-Haustier. Fliegt zufällig am Rand neben dem Text und macht ab und zu Pause.
+   Die Seite wechselt sie aussen herum (raus, auf der anderen Seite wieder rein), nie quer über den Text. */
+(() => {
+  const W = 28, H = 24;
+  const C = { k: "#231C12", y: "#F6C431", o: "#DD9A1F", w: "#FFFFFF", g: "#CDD6DA", p: "#F2A0A0" };
+  const inE = (x, y, cx, cy, rx, ry) => ((x + 0.5 - cx) / rx) ** 2 + ((y + 0.5 - cy) / ry) ** 2 <= 1;
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const cache = new Map();
+
+  function sprite(flap, lx, ly) {
+    const key = `${flap}${lx}${ly}`;
+    if (cache.has(key)) return cache.get(key);
+    const col = Array.from({ length: H }, () => Array(W).fill(null));
+    const id = Array.from({ length: H }, () => Array(W).fill(0));
+    const put = (x, y, c, i) => { if (x >= 0 && y >= 0 && x < W && y < H) { col[y][x] = c; id[y][x] = i; } };
+    const bw = flap ? [10, 4.4, 4.2, 2.4] : [10, 6, 4.6, 3.2];
+    const fw = flap ? [11, 5.6, 4, 2.2] : [11, 7.6, 4.2, 3];
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      if (inE(x, y, ...bw)) put(x, y, C.g, 1);
+      if (inE(x, y, 11, 14.5, 7, 5.3)) put(x, y, x === 6 || x === 7 || x === 10 || x === 11 ? C.k : y >= 17 ? C.o : C.y, 2);
+      if (inE(x, y, 19.5, 11.5, 5.8, 5.8)) put(x, y, y >= 15 ? C.o : C.y, 3);
+      if (inE(x, y, ...fw)) put(x, y, y + 0.5 >= fw[1] + fw[3] - 1.2 ? C.g : C.w, 4);
+    }
+    put(3, 15, C.k, 2); put(2, 15, C.k, 2);
+    // Umriss: aussen und an jeder Kante zu einer weiter vorne liegenden Ebene
+    const ids = id.map((r) => r.slice());
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const a = ids[y][x];
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const b = ids[y + dy]?.[x + dx] ?? 0;
+        if ((a === 0 && b > 0) || (a > 0 && b > a)) { col[y][x] = C.k; break; }
+      }
+    }
+    for (const [x, y] of [[18, 4], [17, 3], [17, 2], [16, 1], [17, 1], [22, 4], [23, 3], [23, 2], [23, 1], [24, 1]]) col[y][x] = C.k;
+    for (const ex of [18, 22]) { col[10 + ly][ex + lx] = C.k; col[11 + ly][ex + lx] = C.k; }
+    for (const [x, y] of [[16, 13], [17, 13], [23, 13], [24, 13]]) col[y][x] = C.p;
+    for (const [x, y] of [[19, 13], [20, 14], [21, 13]]) col[y][x] = C.k;
+
+    const c = document.createElement("canvas"); c.width = W; c.height = H;
+    const g = c.getContext("2d");
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (col[y][x]) { g.fillStyle = col[y][x]; g.fillRect(x, y, 1, 1); }
+    cache.set(key, c);
+    return c;
+  }
+
+  const reduce = matchMedia("(prefers-reduced-motion: reduce)");
+  const cv = document.createElement("canvas");
+  cv.className = "bee"; cv.setAttribute("aria-hidden", "true");
+  document.body.append(cv);
+  const ctx = cv.getContext("2d");
+  let px = 3, on = store.get("bee", true), raf = 0, last = 0, lastDrop = 0;
+  let face = -1, trail = [], v = { x: 0, y: 0 }, goal = null, until = 0, rest = 0, side = 1, leaving = false;
+  const rnd = (a, b) => a + Math.random() * (b - a);
+  // Freier Streifen neben der Textspalte (.app: 520 px breit, 20 px Innenabstand). Bei schmalem Fenster
+  // schaut die Hummel nur halb vom Rand herein.
+  function band(s) {
+    const half = (W * px) / 2, text = (innerWidth - Math.min(520, innerWidth)) / 2 + 20;
+    const [a, b] = text - half - 10 >= half + 10 ? [half + 10, text - half - 10] : [14 - half, 20 - half];
+    return s < 0 ? [a, b] : [innerWidth - b, innerWidth - a];
+  }
+  const yRange = () => [70, innerHeight - 120];
+  const home = () => { const [a, b] = band(1); return { x: (a + b) / 2, y: innerHeight - 150 }; };
+  let p = { x: innerWidth + 40, y: innerHeight * 0.4 };
+
+  function resize() {
+    const dpr = devicePixelRatio || 1;
+    cv.width = innerWidth * dpr; cv.height = innerHeight * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.imageSmoothingEnabled = false;
+    px = innerWidth < 600 && dpr >= 2 ? 1.5 : 2;
+  }
+  addEventListener("resize", resize);
+  resize();
+  const pick = (t) => {
+    leaving = Math.random() < 0.15;
+    goal = leaving ? { x: side < 0 ? -70 : innerWidth + 70, y: p.y + rnd(-60, 60) }
+                   : { x: rnd(...band(side)), y: rnd(...yRange()) };
+    until = t + (leaving ? 20000 : rnd(3000, 6000));
+  };
+
+  function frame(t) {
+    raf = requestAnimationFrame(frame);
+    const f = Math.min((t - (last || t)) / 16.7, 3); last = t;
+    const still = reduce.matches;
+    if (still) { p = home(); v = { x: 0, y: 0 }; }
+    else {
+      if (!goal || t > until) pick(t);
+      if (leaving && (p.x < -50 || p.x > innerWidth + 50)) {
+        side = -side; leaving = false;
+        p = { x: side < 0 ? -50 : innerWidth + 50, y: rnd(...yRange()) }; v = { x: 0, y: 0 }; trail = [];
+        goal = { x: rnd(...band(side)), y: rnd(...yRange()) }; until = t + 6000;
+      }
+      const dx = goal.x - p.x, dy = goal.y - p.y, dist = Math.hypot(dx, dy);
+      if (dist < 24 && !rest && !leaving) rest = t + (Math.random() < 0.4 ? rnd(800, 2200) : 0);
+      if (rest && t > rest) { rest = 0; pick(t); }
+      if (!rest) {
+        const a = 0.09 * f / Math.max(dist, 1);
+        const [b0, b1] = band(side);
+        v.x += dx * a + Math.sin(t / 430) * (b1 - b0 > 40 ? 0.05 : 0.01) * f;
+        v.y += dy * a + Math.cos(t / 370) * 0.05 * f;
+      }
+      const d = Math.pow(0.95, f); v.x *= d; v.y *= d;
+      p.x += v.x * f; p.y += v.y * f;
+    }
+    if (Math.abs(v.x) > 0.3) face = Math.sign(v.x);
+    else if (Math.abs(v.x) < 0.1) face = -side; // in Ruhe zur Seite hin schauen
+
+    const bob = still ? 0 : Math.sin(t / 360) * 3;
+    const lx = Math.abs(v.x) > 0.6 ? 1 : 0;
+    const ly = clamp(Math.round(v.y / 1.2), -1, 1);
+    const w = W * px, h = H * px;
+
+    ctx.clearRect(0, 0, innerWidth, innerHeight);
+    if (!still && Math.hypot(v.x, v.y) > 1.2 && t - lastDrop > 70) {
+      trail.push({ x: p.x - face * w * 0.4, y: p.y + bob + h * 0.15, t }); lastDrop = t;
+    }
+    trail = trail.filter((d) => t - d.t < 800);
+    const s = Math.round(px * 1.5);
+    for (const d of trail) {
+      ctx.fillStyle = `rgba(185, 170, 130, ${(1 - (t - d.t) / 800) * 0.8})`;
+      ctx.fillRect(Math.round(d.x), Math.round(d.y + (t - d.t) * 0.02), s, s);
+    }
+    const img = sprite(still ? 0 : Math.floor(t / 75) % 2, lx, ly);
+    const x = Math.round(p.x - w / 2), y = Math.round(p.y + bob - h / 2);
+    ctx.save();
+    if (face < 0) { ctx.translate(x + w, y); ctx.scale(-1, 1); ctx.drawImage(img, 0, 0, w, h); }
+    else ctx.drawImage(img, x, y, w, h);
+    ctx.restore();
+  }
+
+  const btn = document.getElementById("beeBtn");
+  function apply() {
+    cv.hidden = !on;
+    btn.textContent = on ? "Hummel ausblenden" : "Hummel zeigen";
+    cancelAnimationFrame(raf);
+    if (on) { last = 0; raf = requestAnimationFrame(frame); }
+  }
+  btn.onclick = () => { on = !on; store.set("bee", on); apply(); };
+  apply();
+})();
+</script>
+</body>
+</html>
