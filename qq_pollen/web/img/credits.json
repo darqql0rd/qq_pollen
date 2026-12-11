@@ -1,0 +1,48 @@
+{
+ "note": "Credits for the photographs in this folder: photos.mjs credits prints the footer block for the ones the pages use.",
+ "photos": [
+  {
+   "file": "photo-f14828065-500.jpg",
+   "files": [
+    "photo-f14828065-500.jpg"
+   ],
+   "id": "f14828065",
+   "alt": "Betula pendula männliche Blütenkätzchen",
+   "by": "4028mdk09",
+   "licence": "CC BY-SA 3.0",
+   "licenceUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+   "page": "https://commons.wikimedia.org/wiki/File:Betula_pendula_m%C3%A4nnliche_Bl%C3%BCtenk%C3%A4tzchen.JPG",
+   "source": "Wikimedia Commons"
+  },
+  {
+   "file": "photo-f819980.jpg",
+   "files": [
+    "photo-f819980-500.jpg",
+    "photo-f819980-960.jpg",
+    "photo-f819980.jpg"
+   ],
+   "id": "f819980",
+   "alt": "Betula pendula male catkin",
+   "by": "Helmut Wollmersdorfer, Wien",
+   "licence": "CC BY-SA 3.0",
+   "licenceUrl": "http://creativecommons.org/licenses/by-sa/3.0/",
+   "page": "https://commons.wikimedia.org/wiki/File:Betula_pendula_male_catkin.jpg",
+   "source": "Wikimedia Commons"
+  },
+  {
+   "file": "photo-f40660537.jpg",
+   "files": [
+    "photo-f40660537-500.jpg",
+    "photo-f40660537-960.jpg",
+    "photo-f40660537.jpg"
+   ],
+   "id": "f40660537",
+   "alt": "Weather station in the alps",
+   "by": "Steinsplitter",
+   "licence": "CC BY-SA 4.0",
+   "licenceUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+   "page": "https://commons.wikimedia.org/wiki/File:Weather_station_in_the_alps.jpg",
+   "source": "Wikimedia Commons"
+  }
+ ]
+}
