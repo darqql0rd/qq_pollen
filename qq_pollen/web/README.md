@@ -1,5 +1,28 @@
 # Website von QQ Pollen
 
+**Online:** https://darqql0rd.github.io/qq_pollen/
+
+> **Hinweis:** Diese Website ist nur eine **Beispiel-Website** für unser Studienprojekt im Modul
+> *Machine Learning und Wissensbasierte Systeme* (FHNW, 2026). Sie ist **kein offizielles Angebot**,
+> weder von MeteoSchweiz noch von einer anderen Stelle. Die angezeigten Pollenstufen sind Vorhersagen
+> unserer eigenen Modelle und können falsch sein. Die Einschätzung aus dem Tagebuch sagt **nicht verbindlich**,
+> ob jemand eine Pollenallergie hat oder nicht. Sie ist **keine Diagnose** und ersetzt keinen Allergietest
+> beim Arzt. Bei Beschwerden bitte ärztlich abklären lassen.
+
+## Was die Website zeigt
+
+Die Seite stellt die App QQ Pollen vor, so wie sie aussehen könnte:
+
+- **Heute:** die Pollenstufe (keine bis sehr stark) für 7 Pollenarten an 15 Messstationen von MeteoSchweiz,
+  mit dem Verlauf der letzten Tage.
+- **Tagebuch:** einmal am Tag eintragen, wie stark die Beschwerden sind (0 bis 3).
+- **Einschätzung:** aus Tagebuch und gemessenen Pollen ein Hinweis, zu welchen Pollenarten die Beschwerden passen.
+- **Methode und Test 2026:** wie die Vorhersage entsteht (Pollenmessungen und Wetterprognose, ein Modell pro Art)
+  und wie gut sie im Test war.
+- **Werbefilm** und **Fragen** zu QQ Pollen.
+
+## Technik
+
 Statische Seite ohne Build-Schritt. Sie zeigt die App (`../ui/index.html`) im Telefon und im App-Fenster,
 das Tagebuch, die Einschätzung, die Methode, den Test 2026 und den Werbefilm (`../brag-output/brag.mp4`).
 
