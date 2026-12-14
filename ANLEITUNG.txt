@@ -166,10 +166,11 @@ In jedem Notebook: alle Zellen von oben nach unten ausfuehren
   09_symptome.ipynb      Allergie-Einschaetzung aus Symptomen: Auswertung
                          (Simulator + Schaetzer + Bewertung). Braucht nur
                          Notebook 01.
+  09a_sim_test.ipynb     Kontrolle der Simulator-Schnittstelle.
   09b_schaetzer_test     Kontrollen des Schaetzers mit eigenen Testdaten.
       .ipynb             Braucht nur Notebook 01.
 
-Fuer 09 und 09b reicht es, Notebook 01 auszufuehren. Die Notebooks
+Fuer 09, 09a und 09b reicht es, Notebook 01 auszufuehren. Die Notebooks
 02 bis 08 muessen dafuer nicht laufen.
 
 App-Daten neu erzeugen (optional), im Terminal im Ordner qq_pollen:

@@ -82,6 +82,7 @@ qq_pollen/
 | `06_alle_arten` | Phase 3: dasselbe Verfahren für alle 7 Arten |
 | `07_ohne_station` | Phase 4: Orte ohne Pollenstation (Leave-one-station-out) |
 | `08_pruefe_daten` | wann die Live-Daten am Morgen verfügbar sind |
+| `09a_sim_test` | Kontrolle der Simulator-Schnittstelle (200 simulierte User) |
 | `09_symptome` | Allergie-Einschätzung: Auswertung mit Simulator, Schätzer und Messlatte |
 | `09b_schaetzer_test` | Kontrollen des Schätzers mit eigenen Testdaten |
 
