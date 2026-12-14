@@ -2,6 +2,14 @@ POLLENFLUG-VORHERSAGE SCHWEIZ - PROJEKTSTAND
 Stand: 13.11.2026
 =============================================================================
 
+Hinweis (Abgabe Dezember 2026): Diese Datei ist das laufende Logbuch der
+Pollenvorhersage (Phasen 1-4, Tageslauf) bis 13.11.2026 und wird nicht mehr
+nachgefuehrt. Die Ordnerstruktur in Abschnitt 1 zeigt die lokale Arbeitskopie
+(inkl. data/, nicht im Git). Spaeter hinzugekommen: Allergie-Einschaetzung aus
+Symptomen (Notebooks 09/09b, src/symptome_*), App (ui/), Website (web/),
+Werbefilm (brag-output/) und Bericht (bericht/). Ueberblick: README.md im
+Projektordner.
+
 1. PROJEKTSTRUKTUR
 -----------------------------------------------------------------------------
 Machine Learning 2/
