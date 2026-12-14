@@ -40,6 +40,13 @@ Bei allen 7 Arten erkennt das Modell deutlich mehr starke Tage als die Persisten
 verlieren vor allem in der Stufe «keine». Quelle: `qq_pollen/ergebnisse/<art>/test_2026.csv` und
 `messlatte_persistenz*.csv`; Herleitung in `qq_pollen/PROJEKTSTAND.txt`.
 
+## Ergebnis Allergie-Einschätzung (Simulation, Notebook 09)
+
+Je 500 simulierte User (Simulator `src/symptome_sim.py`, Schätzer `src/symptome_schaetzer.py`). Mit einer Saison
+erkennt der Schätzer 23 % der echten Allergien, mit drei Saisons 59 %. Nur gut ein Viertel seiner Erkennungen ist
+falsch (einfache Korrelation als Messlatte: über die Hälfte). Reagieren die Beschwerden erst nach mehreren Tagen
+(Variante «unpassend»), findet er kaum noch etwas (4 %). Details in Kapitel 5 des Berichts.
+
 ## Aufbau des Repos
 
 ```
