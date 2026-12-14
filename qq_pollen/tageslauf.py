@@ -25,7 +25,7 @@ import pandas as pd
 from xgboost import XGBClassifier
 
 from src.config import POLLEN, SEASON, LABELS
-from src.features import WETTER, baue_kalender, merkmal_liste
+from src.features import WETTER, baue_kalender
 from src.laufend import STATIONS, lade_laufend, mit_gdd, zusammenfuehren
 from src.prognose import hole_prognose_tag
 
