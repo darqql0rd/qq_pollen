@@ -2,7 +2,7 @@
 
 Ersetzt vorübergehend Florians `src/symptome_sim.py` und Melvins
 `src/symptome_schaetzer.py`, solange diese noch nicht auf master sind.
-Gleiche Schnittstellen wie in ANLEITUNG_AUSWERTUNG_DENIS.md:
+Gleiche Schnittstellen wie in docs/arbeitsdokumente/ANLEITUNG_AUSWERTUNG_DENIS.md:
 
     simuliere(pollen, n_user, einstellungen=None, seed=0) -> (symptome, wahrheit)
     schaetze(symptome_user, pollen) -> ergebnis   # 7 Zeilen für EINEN User

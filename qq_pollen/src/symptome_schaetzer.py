@@ -1,6 +1,6 @@
 """Schätzer: Zu welchen Pollenarten passen die Symptome eines Users?
 
-Schnittstelle (siehe ANLEITUNG_SCHAETZER_MELVIN.md):
+Schnittstelle (siehe docs/arbeitsdokumente/ANLEITUNG_SCHAETZER_MELVIN.md):
     schaetze(symptome_user, pollen) -> ergebnis für EINEN User
 
     symptome_user: user_id, station, date, symptom   (Ganzzahl 0-3, Tag ohne Eintrag = keine Zeile)

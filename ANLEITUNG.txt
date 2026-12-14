@@ -65,18 +65,24 @@ Variante B - als ZIP ohne Git:
 Danach sieht der Ordner so aus:
 
   qq_pollen/                  <- das ist der PROJEKTORDNER
+    README.md                 Ueberblick ueber das ganze Projekt
     ANLEITUNG.txt             <- diese Datei
     requirements.txt          Liste der benoetigten Python-Pakete
+    bericht/                  Projektbericht (Word) und Methodenteil Schaetzer
+    docs/arbeitsdokumente/    Interne Arbeitsanleitungen und Notizen des Teams
     qq_pollen/
-      PROJEKTSTAND.txt        Was bisher gemacht wurde und warum
-      notebooks/              01_daten_laden ... 08_pruefe_daten (09 folgt)
+      PROJEKTSTAND.txt        Logbuch der Pollenvorhersage und warum
+      notebooks/              01_daten_laden ... 09b_schaetzer_test
       src/                    Gemeinsamer Code: config, bewertung,
-                              features, prognose, laufend
+                              features, prognose, laufend, symptome_*
       features_bauen.py       Feature-Tabellen fuer alle Pollenarten bauen
       modelle_trainieren.py   Endgueltige Modelle aller Arten trainieren
       tageslauf.py            Taegliche Vorhersage mit aktuellen Daten
       modelle/                Trainierte Modelle (eingefroren)
       ergebnisse/             Messlatten und Testergebnisse pro Art
+      ui/                     App-Oberflaeche (Handy-Web-App)
+      web/                    Website (GitHub Pages)
+      brag-output/            Werbefilm
 
 Der Ordner data/ fehlt absichtlich. Die Daten sind zu gross fuer GitHub
 und werden von Notebook 01 direkt bei MeteoSchweiz heruntergeladen.
@@ -157,11 +163,18 @@ In jedem Notebook: alle Zellen von oben nach unten ausfuehren
                          (Vergleich mit der Nachbarstation)
   08_pruefe_daten.ipynb  Prueft, wann MeteoSchweiz die aktuellen Daten
                          bereitstellt (Internet noetig)
-  09_symptome.ipynb      Allergie-Einschaetzung aus Symptomen (in Arbeit,
-                         Plan in PLAN_SYMPTOME.md). Braucht nur Notebook 01.
+  09_symptome.ipynb      Allergie-Einschaetzung aus Symptomen: Auswertung
+                         (Simulator + Schaetzer + Bewertung). Braucht nur
+                         Notebook 01.
+  09b_schaetzer_test     Kontrollen des Schaetzers mit eigenen Testdaten.
+      .ipynb             Braucht nur Notebook 01.
 
-Fuer die Arbeit an 09 reicht es, Notebook 01 auszufuehren. Die Notebooks
+Fuer 09 und 09b reicht es, Notebook 01 auszufuehren. Die Notebooks
 02 bis 08 muessen dafuer nicht laufen.
+
+App-Daten neu erzeugen (optional), im Terminal im Ordner qq_pollen:
+  ..\.venv\Scripts\python.exe ui\daten_exportieren.py
+Schreibt ui/daten.js, die Datei liest die App und die Website.
 
 Taeglicher Lauf (optional, nur fuer die Vorhersage mit aktuellen Daten),
 im Terminal im Ordner qq_pollen:
@@ -189,8 +202,9 @@ Grundregeln:
   - Ein Notebook gehoert genau einer Person. 09_symptome.ipynb gehoert C.
     Wer etwas ausprobieren will, legt ein eigenes Notebook an,
     z. B. 09a_sim_test.ipynb.
-  - Die Schnittstellen (Spalten der Tabellen, Funktionen) in
-    PLAN_SYMPTOME.md nur nach Absprache mit allen aendern.
+  - Die Schnittstellen (Spalten der Tabellen, Funktionen) in den
+    Anleitungen unter docs/arbeitsdokumente/ nur nach Absprache mit allen
+    aendern.
 
 Einmalig: eigenen Branch anlegen (im PROJEKTORDNER, Beispiel "sim"):
 
